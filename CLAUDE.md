@@ -1,0 +1,19 @@
+# Basil — rules for building this repo
+
+Product: AI-first hospital ERP for large hospitals, by PGSN Soft Tech Private Limited (sign as "Team PGSN · PGSN Soft Tech Private Limited · Hyderabad"). Founder: Prem (non-technical; Claude writes and runs all code; Prem makes product decisions). The full product blueprint lives in the claude.ai project "Hospital ERP".
+
+## Non-negotiables
+- **No dead buttons.** A module appears in the app only when it works end to end. Add it to a role's `modules` list (server/seed/data.js ROLES) only when done.
+- **Synthetic data only.** Every person is fictional. Never add real patient data. Names are paired within communities (NAME_GROUPS).
+- **Everything goes through the event stream** (`emitEvent` in server/events.js). The AI monitor subscribes to it. Do not write side channels.
+- **AI flags, humans decide.** Alerts must explain why (values, trend, context), name who it was sent to, and escalate if not acknowledged. Avoid alert fatigue: dedupe, rank, route to one person.
+- **Every patient-record view and every action is audited** (server/audit.js).
+- **Time is IST.** Use server/lib/time.js; never assume the server's zone.
+- **Each hospital is isolated**: one database per hospital, no pooling.
+
+## Conventions
+- Node 22, Express, PostgreSQL (pg), Socket.IO; React 18 + Vite + Tailwind 3 + Recharts.
+- Schema changes: add a new numbered file in server/migrations (never edit an applied one).
+- The generator is deterministic (seeded RNG) so every reset looks the same.
+- Design tokens are in client/tailwind.config.cjs (basil greens, severity colours, bed colours). IBM Plex Sans. Plain, sentence-case copy written for hospital staff.
+- Before pushing: `npm test`, `npm run build`, run locally, and screenshot the changed screens.

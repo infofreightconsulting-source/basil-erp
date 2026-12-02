@@ -1,0 +1,35 @@
+# Render blueprint — Basil demo (one web service + one Postgres database).
+# Demo data is synthetic, so the Singapore region is used for the demo; production runs in India only.
+services:
+  - type: web
+    name: basil-hospital-erp
+    runtime: node
+    region: singapore
+    plan: starter            # paid plan: stays awake, so the live simulator keeps running between meetings
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: HOSPITAL_NAME
+        value: Basil Demo Hospital
+      - key: HOSPITAL_CITY
+        value: Hyderabad
+      - key: SIM_TICK_MS
+        value: "4000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: basil-db
+          property: connectionString
+
+databases:
+  - name: basil-db
+    databaseName: basil
+    user: basil
+    region: singapore
+    plan: basic-256mb

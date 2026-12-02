@@ -1,0 +1,57 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import './index.css';
+import { AuthProvider, useAuth, homeFor } from './auth.jsx';
+import Shell from './components/Shell.jsx';
+import Login from './pages/Login.jsx';
+import Command from './pages/Command.jsx';
+import Briefing from './pages/Briefing.jsx';
+import Alerts from './pages/Alerts.jsx';
+import Patients from './pages/Patients.jsx';
+import PatientDetail from './pages/PatientDetail.jsx';
+import Access from './pages/Access.jsx';
+import Audit from './pages/Audit.jsx';
+import Users from './pages/Users.jsx';
+
+function Guard({ module, children }) {
+  const { me } = useAuth();
+  if (module && !me.user.modules.includes(module)) return <Navigate to={homeFor(me.user.modules)} replace />;
+  return children;
+}
+
+function App() {
+  const { me, loading } = useAuth();
+  if (loading) return <div className="grid h-full place-items-center text-ink-faint">Opening Basil…</div>;
+  if (!me) return (
+    <Routes>
+      <Route path="*" element={<Login />} />
+    </Routes>
+  );
+  return (
+    <Shell>
+      <Routes>
+        <Route path="/" element={<Navigate to={homeFor(me.user.modules)} replace />} />
+        <Route path="/login" element={<Navigate to={homeFor(me.user.modules)} replace />} />
+        <Route path="/command" element={<Guard module="command"><Command /></Guard>} />
+        <Route path="/briefing" element={<Guard module="briefing"><Briefing /></Guard>} />
+        <Route path="/alerts" element={<Guard module="alerts"><Alerts /></Guard>} />
+        <Route path="/patients" element={<Guard module="patients"><Patients /></Guard>} />
+        <Route path="/patients/:id" element={<Guard module="patients"><PatientDetail /></Guard>} />
+        <Route path="/access" element={<Guard module="access"><Access /></Guard>} />
+        <Route path="/audit" element={<Guard module="audit"><Audit /></Guard>} />
+        <Route path="/users" element={<Guard module="users"><Users /></Guard>} />
+        <Route path="/no-access" element={<p className="p-8 text-ink-soft">Your role has no modules switched on yet. Ask the system administrator.</p>} />
+        <Route path="*" element={<Navigate to={homeFor(me.user.modules)} replace />} />
+      </Routes>
+    </Shell>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <AuthProvider><App /></AuthProvider>
+    </BrowserRouter>
+  </React.StrictMode>,
+);

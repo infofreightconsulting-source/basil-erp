@@ -1,0 +1,100 @@
+import express from 'express';
+import compression from 'compression';
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { config } from './config.js';
+import { migrate, one } from './db.js';
+import { login, requireAuth, wrap } from './auth.js';
+import { initRealtime, broadcast } from './realtime.js';
+import { seedIfEmpty, resetAndSeed } from './seed/run.js';
+import { startMonitor, startupScan, eventsToday } from './ai/monitor.js';
+import { startSimulator, stopSimulator } from './simulator.js';
+import commandRoutes from './routes/command.js';
+import briefingRoutes from './routes/briefing.js';
+import alertRoutes from './routes/alerts.js';
+import patientRoutes from './routes/patients.js';
+import { access, auditRouter, users, adminRouter } from './routes/admin.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(compression());
+app.use(express.json({ limit: '1mb' }));
+
+let ready = false;
+let resetting = false;
+
+app.get('/api/health', async (req, res) => {
+  try {
+    await one('SELECT 1');
+    res.json({ ok: true, ready, resetting });
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
+app.use('/api', (req, res, next) => (ready && !resetting ? next() : res.status(503).json({ error: resetting ? 'The demo is being reset. Back in a few seconds.' : 'Starting up…' })));
+
+app.post('/api/auth/login', wrap(login));
+app.use('/api', requireAuth);
+app.get('/api/me', wrap(async (req, res) => {
+  const u = await one(`SELECT u.username, u.display_name AS name, u.title, u.role_code AS role, r.modules, r.name AS role_name
+                         FROM users u JOIN roles r ON r.code=u.role_code WHERE u.id=$1`, [req.user.uid]);
+  const hospital = await one('SELECT name, city, tagline, beds_total FROM hospital');
+  res.json({ user: { ...u, staffId: req.user.staffId }, hospital, aiEventsToday: await eventsToday() });
+}));
+app.use('/api/command', commandRoutes);
+app.use('/api/briefing', briefingRoutes);
+app.use('/api/alerts', alertRoutes);
+app.use('/api/patients', patientRoutes);
+app.use('/api/access', access);
+app.use('/api/audit', auditRouter);
+app.use('/api/users', users);
+app.use('/api/admin', adminRouter({
+  onReset: async () => {
+    resetting = true;
+    stopSimulator();
+    broadcast('system', { resetting: true });
+    try {
+      await resetAndSeed();
+      await startupScan();
+    } finally {
+      resetting = false;
+      if (config.simulatorEnabled) startSimulator(config.simulatorTickMs);
+      broadcast('system', { resetting: false });
+    }
+  },
+}));
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+// Client (built by Vite)
+const dist = path.join(__dirname, '..', 'client', 'dist');
+if (fs.existsSync(dist)) {
+  app.use(express.static(dist, { index: false, maxAge: '1h' }));
+  app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
+
+app.use((err, req, res, _next) => {
+  console.error('[api]', req.method, req.path, err);
+  res.status(500).json({ error: 'Something went wrong. It has been logged.' });
+});
+
+const server = http.createServer(app);
+initRealtime(server);
+server.listen(config.port, () => console.log(`[basil] listening on :${config.port}`));
+
+(async () => {
+  await migrate();
+  const seeded = await seedIfEmpty();
+  if (seeded) console.log('[basil] synthetic hospital created');
+  startMonitor();
+  await startupScan();
+  ready = true;
+  if (config.simulatorEnabled) startSimulator(config.simulatorTickMs);
+  console.log('[basil] ready');
+})().catch((e) => {
+  console.error('[basil] failed to start', e);
+  process.exit(1);
+});
