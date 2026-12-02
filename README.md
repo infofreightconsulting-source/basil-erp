@@ -38,7 +38,7 @@ Open http://localhost:3000. For client development with hot reload, run `npm run
 ## Deploy on Render
 
 1. In Render, choose **New → Blueprint** and select this repository. Render reads `render.yaml` and creates the web service and the Postgres database.
-2. Click **Apply**. The first start creates the synthetic hospital (about 10–20 seconds).
+2. Click **Apply**. The first start creates the synthetic hospital (under a minute). The blueprint uses Render's free plans; the site sleeps when idle and wakes on the first visit.
 3. Open the service URL and sign in with any demo account (see `DEMO_GUIDE.md`).
 
 ## Environment variables
@@ -50,6 +50,7 @@ Open http://localhost:3000. For client development with hot reload, run `npm run
 | `HOSPITAL_NAME`, `HOSPITAL_CITY` | Name shown across the app; change per prospect, then reset the demo | Basil Demo Hospital, Hyderabad |
 | `SIM_TICK_MS` | How often the simulator acts | 4000 |
 | `SIMULATOR` | Set to `off` to freeze the hospital | on |
+| `AUTO_REFRESH_STALE` | Rebuild the demo hospital on start if its data is from an earlier day | on |
 
 ## Structure
 

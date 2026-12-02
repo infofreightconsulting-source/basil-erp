@@ -5,6 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
+import { istDateStr } from './lib/time.js';
 import { migrate, one } from './db.js';
 import { login, requireAuth, wrap } from './auth.js';
 import { initRealtime, broadcast } from './realtime.js';
@@ -89,6 +90,14 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
   await migrate();
   const seeded = await seedIfEmpty();
   if (seeded) console.log('[basil] synthetic hospital created');
+  else if (process.env.AUTO_REFRESH_STALE !== 'off') {
+    // The demo is built around "today". If the server slept past midnight (free hosting), rebuild it for the new day.
+    const meta = await one(`SELECT value FROM app_meta WHERE key='seeded_at'`);
+    if (!meta || istDateStr(new Date(meta.value)) !== istDateStr()) {
+      console.log('[basil] demo data is from an earlier day — rebuilding for today');
+      await resetAndSeed();
+    }
+  }
   startMonitor();
   await startupScan();
   ready = true;

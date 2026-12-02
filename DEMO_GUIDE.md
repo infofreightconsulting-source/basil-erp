@@ -27,6 +27,10 @@ Password for every demo account: **Basil@2026**. The sign-in page also has one-t
 6. **Role security.** Sign in as `doctor`: she sees only her own patients' alerts. Sign in as `cfo`: revenue only. Sign in as `cio`: show the audit trail recording every record opened.
 7. **Access & security.** Zones by role, live door events and exceptions.
 
+## Free hosting: wake it up first
+
+The demo runs on Render's free plan, which sleeps after about 15 minutes with no visitors. **Open the link 2–3 minutes before the meeting** and sign in once. If the data is from an earlier day, it rebuilds itself for today on wake-up (about a minute). The free database expires 30 days after it was created; move to paid plans before serious meetings.
+
 ## If something goes wrong
 
 - **Screen says "Starting up…":** the server is waking; wait 20 seconds.
