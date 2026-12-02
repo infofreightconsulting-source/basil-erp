@@ -29,7 +29,7 @@ Password for every demo account: **Basil@2026**. The sign-in page also has one-t
 
 ## Free hosting: wake it up first
 
-The demo runs on Render's free plan, which sleeps after about 15 minutes with no visitors. **Open the link 2–3 minutes before the meeting** and sign in once. If the data is from an earlier day, it rebuilds itself for today on wake-up (about a minute). The free database expires 30 days after it was created; move to paid plans before serious meetings.
+The demo runs on Render's free plan, which sleeps after about 15 minutes with no visitors. **Open https://basil-hospital-erp.onrender.com 5 minutes before the meeting** and wait until the sign-in works. Waking takes about a minute; if the data is from an earlier day it also rebuilds itself for today, which takes about 2 more minutes on the free server. The sign-in page shows "Starting up…" until it is ready. The free database expires 30 days after it was created; move to paid plans before serious meetings.
 
 ## If something goes wrong
 
