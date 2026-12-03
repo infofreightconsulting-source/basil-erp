@@ -33,7 +33,7 @@ async function randomInpatient(preferIcu = false) {
   return one(
     `SELECT a.id AS admission_id, a.patient_id, a.diagnosis, a.department_id, p.name, w.kind AS ward_kind, w.building_id, b.code AS bed
        FROM admissions a JOIN patients p ON p.id=a.patient_id JOIN beds b ON b.id=a.bed_id JOIN wards w ON w.id=b.ward_id
-      WHERE a.status='admitted' AND w.kind NOT IN ('er','daycare') ${preferIcu ? "AND w.kind IN ('icu','hdu','picu')" : ''}
+      WHERE a.status='admitted' AND a.source <> 'desk' AND w.kind NOT IN ('er','daycare') ${preferIcu ? "AND w.kind IN ('icu','hdu','picu')" : ''}
       ORDER BY random() LIMIT 1`,
   );
 }
@@ -146,7 +146,7 @@ async function discharge() {
   const a = await one(
     `SELECT a.*, p.name, p.insurer, w.bed_rate, w.name AS ward, w.building_id, b.code AS bed
        FROM admissions a JOIN patients p ON p.id=a.patient_id JOIN beds b ON b.id=a.bed_id JOIN wards w ON w.id=b.ward_id
-      WHERE a.status='admitted' AND w.kind NOT IN ('er') AND (a.admitted_at + (a.expected_los * interval '1 day')) < now()
+      WHERE a.status='admitted' AND a.source <> 'desk' AND a.discharge_ordered_at IS NULL AND w.kind NOT IN ('er') AND (a.admitted_at + (a.expected_los * interval '1 day')) < now()
       ORDER BY random() LIMIT 1`,
   );
   if (!a) return;
@@ -239,8 +239,13 @@ async function progress() {
   }
   const done = await many(`UPDATE op_visits SET status='done' WHERE id IN (
       SELECT id FROM op_visits WHERE status='in_consult' AND visit_at < now() - interval '40 minutes' LIMIT 6)
-      RETURNING id, patient_id, department_id, fee`);
+      RETURNING id, patient_id, department_id, fee, source`);
   for (const v of done) {
+    if (v.source === 'desk') {
+      // Paid at the front desk when the visit was booked; nothing more to bill.
+      await emitEvent({ type: 'op.completed', module: 'OP', summary: 'Consultation completed', entity: 'op_visit', entityId: v.id, patientId: v.patient_id, payload: { amount: 0, departmentId: v.department_id } });
+      continue;
+    }
     let total = v.fee;
     await q(`INSERT INTO bills (bill_no, patient_id, category, department_id, amount, paid, payer, created_at) VALUES ($1,$2,'op',$3,$4,$4,'cash',now())`, [bill('OPB'), v.patient_id, v.department_id, v.fee]);
     if (r.chance(0.45)) {
@@ -296,11 +301,13 @@ async function tick() {
   try {
     const h = istParts().h;
     const daytime = h >= 8 && h < 20;
-    const action = r.weighted([
-      [opCheckIn, daytime ? 30 : 2], [labResult, 18], [vitals, 20], [erArrival, 6], [discharge, daytime ? 6 : 2],
-      [admit, 6], [doorEvent, 14],
-    ]);
+    const action = r.weighted([[opCheckIn, daytime ? 30 : 2], [labResult, 18], [vitals, 20], [doorEvent, 14]]);
     await action();
+    // Admissions, discharges and emergency arrivals run at a real hospital's hourly pace (a tick is 4 seconds,
+    // so 900 ticks an hour): about 108 admissions and 108 discharges a day, and about 110 emergency arrivals.
+    if (r.chance((daytime ? 6 : 3) / 900)) await admit();
+    if (r.chance((daytime ? 8 : 1) / 900)) await discharge();
+    if (r.chance((daytime ? 5.5 : 3.5) / 900)) await erArrival();
     if (r.chance(0.5)) await (r.chance(0.5) ? vitals() : doorEvent());
     await maybeStartDeterioration();
     await progress();

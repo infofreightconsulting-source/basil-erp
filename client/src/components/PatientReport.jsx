@@ -94,6 +94,7 @@ function Block({ icon: Icon, title, children }) {
   );
 }
 
+const midSentence = (t) => t.split(' ').map((w, i) => (i === 0 && !/^[A-Z0-9-]{2,}$/.test(w) ? w.toLowerCase() : /^[A-Z0-9-]{2,}$/.test(w) ? w : w.toLowerCase())).join(' ');
 export function PatientInfo({ data }) {
   const { patient: p, admission: a } = data;
   return (
@@ -109,7 +110,7 @@ export function PatientInfo({ data }) {
       <Field label="Department" value={a?.department} />
       <Field label="Ward and bed" value={a ? `${a.ward}, bed ${a.bed}` : 'Not admitted now'} />
       <Field label="Treating doctor" value={a?.doctor} />
-      <Field label="Admission" value={a ? `${a.ip_no}, admitted ${dateTime(a.admitted_at)} for ${a.diagnosis.toLowerCase()}` : null} />
+      <Field label="Admission" value={a ? `${a.ip_no}, admitted ${dateTime(a.admitted_at)} for ${midSentence(a.diagnosis)}` : null} />
     </dl>
   );
 }

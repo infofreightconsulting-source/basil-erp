@@ -32,6 +32,7 @@ export const MODULES = [
   { key: 'command', path: '/command', label: 'Command centre' },
   { key: 'briefing', path: '/briefing', label: 'Morning briefing' },
   { key: 'alerts', path: '/alerts', label: 'AI alerts' },
+  { key: 'desk', path: '/desk', label: 'Front desk' },
   { key: 'patients', path: '/patients', label: 'Patients' },
   { key: 'access', path: '/access', label: 'Access & security' },
   { key: 'audit', path: '/audit', label: 'Audit trail' },

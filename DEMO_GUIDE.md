@@ -28,6 +28,19 @@ Every alert is written the same way: **What happened**, **Why it matters**, **Wh
 
 Before a meeting, sign in as CEO and choose **Reset demo hospital** from the menu at the top right, so every meeting starts clean.
 
+## The full patient journey (about 8 minutes, two browser windows)
+
+Open two windows side by side: **reception** in one, **doctor** in the other.
+
+1. **Reception → Front desk → Register.** Enter a new patient (any name, an age, a 10-digit mobile starting 6–9, insurer "Star Health"). Then try registering the same mobile again: Basil warns that the person may already exist and offers "Use this record".
+2. **Admit.** Department Cardiology, doctor Dr. Ananya Rao, a free bed, diagnosis **"NSTEMI with acute kidney injury"**. The doctor's bell lights up straight away.
+3. **Doctor → open the patient → Order tests:** Potassium, Serum creatinine, hs-Troponin I, **Urgent**. Within about a minute the samples show as collected, then the results arrive on screen by themselves. The potassium comes back dangerously high and the AI raises a critical alert to her, with the reason and what to do.
+4. **Nurse (third window, optional) → Record vitals** with a fast pulse and low oxygen: the AI scores NEWS2 and alerts the team.
+5. **Doctor → Plan discharge** without fixing anything: the AI flags "Discharge planned with open issues" and lists them. That is the moment to say "AI flags, humans decide".
+6. **Reception → Billing and discharge.** The patient is waiting. Raise the final bill (itemised: bed, visits, nursing, each test), record a UPI co-pay, complete the discharge. Because no ICD-10 code was entered, the CFO gets "Claim file incomplete".
+
+Lab results come from a simulated analyser that answers in one to two minutes; in a hospital they arrive from the lab system.
+
 ## Each role has its own home screen
 
 After signing in, each person lands on what their job needs: the CEO sees revenue, occupancy and only what was escalated to leadership; the CFO sees money billed, collected and at risk; the COO sees beds, waits and theatres; the Medical Director sees patient safety; a doctor sees her own patients, alerts and clinic; the ICU nurse sees critical care; security sees doors; reception sees admissions, discharges and the queue; IT and admin see sign-ins and system health. Figures are compared with last month, because Basil holds no budgets or targets yet.

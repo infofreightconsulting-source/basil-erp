@@ -156,6 +156,15 @@ export function makeRules({ one, many, users }) {
       }
       return out;
     },
+    async 'ip.discharge_planned'(ev) {
+      const a = await admission(ev.entity_id);
+      if (!a) return [];
+      return byRole('reception').map((u) => ({
+        userId: u.id, category: 'billing', priority: 'medium', title: `Discharge planned — ${a.name}`,
+        body: `${a.ward}${a.bed ? `, bed ${a.bed}` : ''}. Ready for the final bill.`, link: `/desk?tab=billing&admission=${a.id}`, linkModule: 'desk',
+        patientId: a.patient_id, entity: 'admission', entityId: a.id, dedupeKey: `desk:discharge:${a.id}`, at: ev.created_at,
+      }));
+    },
     async 'lab.result'(ev) {
       const { flag, code, value } = ev.payload || {};
       if (flag !== 'high' && flag !== 'low') return []; // dangerous results arrive as AI alerts; normal results need no interruption

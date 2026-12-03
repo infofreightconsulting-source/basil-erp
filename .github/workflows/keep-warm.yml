@@ -1,0 +1,12 @@
+# Keeps the free demo server awake during Indian working hours, so the first visit in a meeting is fast.
+# Render's free plan sleeps a service after 15 minutes without traffic.
+name: Keep demo awake
+on:
+  schedule:
+    - cron: '*/10 2-16 * * *'   # every 10 minutes, 07:30–22:30 IST
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS --max-time 60 https://basil-hospital-erp.onrender.com/api/health || true

@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { Home, LayoutDashboard, Mic, BellRing, Users, ShieldCheck, ScrollText, UserCog, LogOut, Menu, X, RotateCcw, ChevronDown } from 'lucide-react';
+import { Home, LayoutDashboard, Mic, BellRing, Users, ShieldCheck, ScrollText, UserCog, ClipboardList, LogOut, Menu, X, RotateCcw, ChevronDown } from 'lucide-react';
 import { useAuth, MODULES } from '../auth.jsx';
 import { api } from '../api.js';
 import Pulse from './Pulse.jsx';
@@ -10,7 +10,7 @@ import { useToast } from './Toast.jsx';
 import { NotificationBell } from './Notifications.jsx';
 import { initials } from '../util.js';
 
-export const ICONS = { home: Home, command: LayoutDashboard, briefing: Mic, alerts: BellRing, patients: Users, access: ShieldCheck, audit: ScrollText, users: UserCog };
+export const ICONS = { home: Home, command: LayoutDashboard, briefing: Mic, alerts: BellRing, patients: Users, desk: ClipboardList, access: ShieldCheck, audit: ScrollText, users: UserCog };
 
 function NavItems({ mods, onNavigate }) {
   return mods.map((m) => {

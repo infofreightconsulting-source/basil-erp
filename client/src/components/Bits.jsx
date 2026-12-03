@@ -1,4 +1,5 @@
-import { AlertCircle, RotateCw } from 'lucide-react';
+import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react';
+import { AlertCircle, RotateCw, X } from 'lucide-react';
 import { SEV } from '../util.js';
 
 // Severity is always shown as words plus colour, never colour alone.
@@ -79,5 +80,53 @@ export function Section({ title, action, children, className = '' }) {
       )}
       <div className="px-4 py-4 sm:px-5">{children}</div>
     </section>
+  );
+}
+
+// A dialog: Escape and the close button dismiss it; focus moves into it and back to where it came from.
+export function Modal({ title, onClose, children, footer, wide }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const prev = document.activeElement;
+    ref.current?.querySelector('input, select, textarea, button:not([data-close])')?.focus();
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/25 p-3" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className={`flex max-h-[calc(100vh-24px)] w-full flex-col overflow-hidden rounded-xl bg-white shadow-pop ${wide ? 'max-w-2xl' : 'max-w-lg'}`}>
+        <div className="flex items-center justify-between border-b border-ink-line px-5 py-3">
+          <h2 className="text-[15px] font-semibold">{title}</h2>
+          <button data-close className="rounded-md p-1 text-ink-soft hover:bg-surface-hover" onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink-line px-5 py-3">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+// A labelled form control. Use group for a set of buttons: a <label> would give every button inside it the label's name.
+export function Field({ label, hint, children, className = '', group = false }) {
+  if (group) {
+    return (
+      <div className={`block ${className}`} role="group" aria-label={label}>
+        <span className="text-[12.5px] font-medium text-ink-soft">{label}</span>
+        <span className="mt-1 block">{children}</span>
+        {hint && <span className="mt-1 block text-[11.5px] text-ink-faint">{hint}</span>}
+      </div>
+    );
+  }
+  const id = useId();
+  // The control is named by the label text alone (not the label's whole content, which would include option text and hints).
+  const control = isValidElement(children) && ['input', 'select', 'textarea'].includes(children.type)
+    ? cloneElement(children, { 'aria-labelledby': id }) : children;
+  return (
+    <label className={`block ${className}`}>
+      <span id={id} className="text-[12.5px] font-medium text-ink-soft">{label}</span>
+      <span className="mt-1 block">{control}</span>
+      {hint && <span className="mt-1 block text-[11.5px] text-ink-faint">{hint}</span>}
+    </label>
   );
 }

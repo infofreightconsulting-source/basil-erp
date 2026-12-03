@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { one, many } from '../db.js';
 import { requireModule, wrap } from '../auth.js';
 import { audit } from '../audit.js';
+import { permissionsFor } from './care.js';
 
 const router = Router();
 
@@ -35,7 +36,7 @@ router.get('/:id', requireModule('patients'), wrap(async (req, res) => {
   const id = Number(req.params.id);
   const p = await one(`SELECT p.*, date_part('year', age(p.dob))::int AS age FROM patients p WHERE p.id=$1`, [id]);
   if (!p) return res.status(404).json({ error: 'Patient not found' });
-  const [admission, admissions, visits, labs, vitals, alerts, er] = await Promise.all([
+  const [admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can] = await Promise.all([
     one(`SELECT a.*, d.name AS department, s.name AS doctor, b.code AS bed, w.name AS ward, w.kind AS ward_kind, bl.name AS building
            FROM admissions a JOIN departments d ON d.id=a.department_id JOIN staff s ON s.id=a.doctor_id
            LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id LEFT JOIN buildings bl ON bl.id=w.building_id
@@ -51,10 +52,15 @@ router.get('/:id', requireModule('patients'), wrap(async (req, res) => {
                  a.closed_at, a.closed_by, a.outcome_note, a.escalated, a.escalate_at, a.escalate_role, a.route_role, s.name AS route_staff_name
             FROM alerts a LEFT JOIN staff s ON s.id=a.route_staff_id WHERE a.patient_id=$1 ORDER BY a.created_at DESC LIMIT 30`, [id]),
     many(`SELECT triage, complaint, arrived_at, status FROM er_visits WHERE patient_id=$1 ORDER BY arrived_at DESC LIMIT 5`, [id]),
+    many(`SELECT o.id, o.test_code, c.name, o.priority, o.status, o.ordered_at, o.collected_at, o.resulted_at, u.display_name AS ordered_by, r.value, r.unit, r.flag
+            FROM lab_orders o JOIN test_catalogue c ON c.code=o.test_code LEFT JOIN users u ON u.id=o.ordered_by LEFT JOIN lab_results r ON r.id=o.result_id
+           WHERE o.patient_id=$1 ORDER BY o.ordered_at DESC LIMIT 40`, [id]),
+    many(`SELECT id, kind, author_name, body, created_at FROM clinical_notes WHERE patient_id=$1 ORDER BY created_at DESC LIMIT 30`, [id]),
+    permissionsFor(req.user, id),
   ]);
   await audit(req, 'patient.view', 'patient', id, { uhid: p.uhid });
-  // Treatments are not recorded yet in this build; the report says so instead of guessing.
-  res.json({ patient: { ...p, phone: maskPhone(p.phone), abha: maskAbha(p.abha) }, admission, admissions, visits, labs, vitals, alerts, er, treatments: [] });
+  // Medicines and procedures are not recorded yet in this build; the report says so instead of guessing.
+  res.json({ patient: { ...p, phone: maskPhone(p.phone), abha: maskAbha(p.abha) }, admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can, treatments: [] });
 }));
 
 export default router;

@@ -12,7 +12,7 @@ const RULES = {
   'lab.critical': 'Dangerous lab results', 'lab.trend.creatinine': 'Kidneys getting worse', 'lab.trend.troponin': 'Heart damage increasing',
   'vitals.news2': 'Patient getting worse', 'ops.bed_turnaround': 'Bed not cleaned in time', 'ops.er_wait': 'Very sick patient waiting',
   'ops.ot_delay': 'Theatre running late', 'rev.unbilled': 'Items used but not billed', 'rev.claim_risk': 'Insurance may reject claim',
-  'sec.denied_repeat': 'Repeated attempts at a locked door', 'sec.door': 'Secure door left open',
+  'sec.denied_repeat': 'Repeated attempts at a locked door', 'clin.discharge_check': 'Discharge with open issues', 'rev.claim_docs': 'Claim file incomplete', 'sec.door': 'Secure door left open',
 };
 const ROLE_NAME = { doctor: 'Treating doctor', nurse: 'Nursing team', md: 'Medical Director', coo: 'COO', cfo: 'Finance team', security: 'Security on duty', housekeeping: 'Housekeeping' };
 const TABS = [['open', 'Needs action'], ['acknowledged', 'Being handled'], ['resolved', 'Done'], ['dismissed', 'Not useful']];

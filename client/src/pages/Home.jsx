@@ -221,6 +221,7 @@ export default function Home() {
       <div className="grid gap-4 lg:grid-cols-2">
         {rest.map((b, i) => {
           if (b.type === 'search') return <div key={i} className="lg:col-span-2"><PatientSearch /></div>;
+          if (b.type === 'actions') return <div key={i} className="flex flex-wrap gap-2 lg:col-span-2">{b.items.map((x) => <Link key={x.to} to={x.to} className={`btn ${x.primary ? 'btn-primary' : 'btn-line'}`}>{x.label}</Link>)}</div>;
           if (b.type === 'bars') return <Bars key={i} b={b} />;
           if (b.type === 'trend') return <Trend key={i} b={b} />;
           if (b.type === 'list') return <ListBlock key={i} b={b} />;

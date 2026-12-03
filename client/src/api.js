@@ -32,7 +32,7 @@ export async function api(path, { method = 'GET', body } = {}) {
       setToken(null);
       window.location.assign('/login');
     }
-    if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, data });
     return data;
   })();
   if (method === 'GET') {

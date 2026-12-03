@@ -19,6 +19,9 @@ import alertRoutes from './routes/alerts.js';
 import patientRoutes from './routes/patients.js';
 import homeRoutes from './routes/home.js';
 import notificationRoutes from './routes/notifications.js';
+import deskRoutes from './routes/desk.js';
+import careRoutes from './routes/care.js';
+import { startAnalyser } from './lab/analyser.js';
 import { startNotifier, pauseNotifier, resumeNotifier } from './notify/worker.js';
 import { emitEvent } from './events.js';
 import { dateTime as istDateTime } from './lib/time.js';
@@ -56,6 +59,8 @@ app.get('/api/me', wrap(async (req, res) => {
 }));
 app.use('/api/home', homeRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/desk', deskRoutes);
+app.use('/api/care', careRoutes);
 app.use('/api/command', commandRoutes);
 app.use('/api/briefing', briefingRoutes);
 app.use('/api/alerts', alertRoutes);
@@ -118,6 +123,7 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
   await startupScan();
   startNotifier();
   startDayRollover();
+  if (config.demo) startAnalyser();
   ready = true;
   if (config.simulatorEnabled) startSimulator(config.simulatorTickMs);
   console.log('[basil] ready');

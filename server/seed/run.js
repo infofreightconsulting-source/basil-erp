@@ -3,7 +3,7 @@ import { pool, migrate, one } from '../db.js';
 import { generate } from './generate.js';
 
 const TABLES = [
-  'notifications', 'notification_prefs', 'notifier_state', 'notification_failures', 'alerts', 'events', 'audit_log', 'door_events', 'access_zones', 'dept_daily', 'daily_stats', 'bills', 'vitals', 'lab_results',
+  'payments', 'bill_items', 'clinical_notes', 'lab_orders', 'notifications', 'notification_prefs', 'notifier_state', 'notification_failures', 'alerts', 'events', 'audit_log', 'door_events', 'access_zones', 'dept_daily', 'daily_stats', 'bills', 'vitals', 'lab_results',
   'ot_cases', 'ot_rooms', 'er_visits', 'op_visits', 'admissions', 'beds', 'patients', 'users', 'staff', 'roles', 'wards',
   'departments', 'buildings', 'hospital', 'app_meta',
 ];

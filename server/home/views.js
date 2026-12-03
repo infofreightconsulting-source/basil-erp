@@ -295,7 +295,7 @@ async function security(user) {
 }
 
 async function reception() {
-  const [live, adm, dis, queue] = await Promise.all([
+  const [live, adm, dis, queue, planned] = await Promise.all([
     liveToday(),
     many(`SELECT p.id, p.name, a.admitted_at, w.name AS ward, b.code AS bed, d.name AS dept FROM admissions a JOIN patients p ON p.id=a.patient_id
             JOIN departments d ON d.id=a.department_id LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id
@@ -304,6 +304,9 @@ async function reception() {
            WHERE a.discharged_at >= ${TODAY} ORDER BY a.discharged_at DESC LIMIT 8`),
     many(`SELECT d.name AS label, count(*)::int AS value FROM op_visits v JOIN departments d ON d.id=v.department_id
            WHERE v.status='waiting' GROUP BY d.name ORDER BY value DESC LIMIT 8`),
+    many(`SELECT a.id, p.name, w.name AS ward, b.code AS bed, s.name AS doctor, a.discharge_ordered_at, a.final_bill_id FROM admissions a
+            JOIN patients p ON p.id=a.patient_id JOIN staff s ON s.id=a.doctor_id LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id
+           WHERE a.status='admitted' AND a.discharge_ordered_at IS NOT NULL ORDER BY a.discharge_ordered_at LIMIT 8`),
   ]);
   return [
     { type: 'kpis', items: [
@@ -313,7 +316,10 @@ async function reception() {
       { label: 'Outpatients waiting', value: live.op_waiting, format: 'num', note: `Average wait ${live.op_wait_min} min` },
       { label: 'Beds free', value: live.beds_vacant, format: 'num', note: `${live.beds_cleaning} being cleaned` },
     ] },
+    { type: 'actions', items: [{ to: '/desk?tab=register', label: 'Register a patient', primary: true }, { to: '/desk?tab=admit', label: 'Admit a patient' }, { to: '/desk?tab=billing', label: 'Billing and discharge' }] },
     { type: 'search' },
+    { type: 'list', title: 'Discharges waiting for billing', items: planned.map((a) => ({ title: a.name, sub: `${a.ward || ''}${a.bed ? `, bed ${a.bed}` : ''} · ${a.doctor}`, meta: a.final_bill_id ? 'Bill raised' : 'Raise the final bill', at: a.discharge_ordered_at, severity: a.final_bill_id ? null : 'medium', link: `/desk?tab=billing&admission=${a.id}` })),
+      empty: 'No discharges are waiting. They appear here when a doctor plans one.' },
     { type: 'list', title: "Today's admissions", items: adm.map((a) => ({ title: a.name, sub: a.dept, meta: `${a.ward ? `${a.ward}, bed ${a.bed} · ` : ''}${dateTime(a.admitted_at).split(', ')[1]}`, link: `/patients/${a.id}` })), empty: 'No admissions yet today.' },
     { type: 'list', title: "Today's discharges", items: dis.map((a) => ({ title: a.name, sub: a.dept, meta: dateTime(a.discharged_at).split(', ')[1], link: `/patients/${a.id}` })), empty: 'No discharges yet today.' },
     { type: 'bars', title: 'Outpatients waiting by department', items: queue, format: 'num' },

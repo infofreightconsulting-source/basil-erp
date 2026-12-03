@@ -18,6 +18,7 @@ import { TourProvider } from './components/Tour.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 import { NotificationsProvider } from './components/Notifications.jsx';
 import Notifications from './pages/Notifications.jsx';
+import Desk from './pages/Desk.jsx';
 
 function Guard({ module, children }) {
   const { me } = useAuth();
@@ -46,6 +47,7 @@ function App() {
         <Route path="/alerts" element={<Guard module="alerts"><Alerts /></Guard>} />
         <Route path="/patients" element={<Guard module="patients"><Patients /></Guard>} />
         <Route path="/patients/:id" element={<Guard module="patients"><PatientDetail /></Guard>} />
+        <Route path="/desk" element={<Guard module="desk"><Desk /></Guard>} />
         <Route path="/access" element={<Guard module="access"><Access /></Guard>} />
         <Route path="/audit" element={<Guard module="audit"><Audit /></Guard>} />
         <Route path="/notifications" element={<Notifications />} />

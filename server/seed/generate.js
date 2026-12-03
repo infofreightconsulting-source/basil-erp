@@ -508,7 +508,7 @@ export async function generate(client, opts = {}) {
         ['haemoglobin', `${round(r.float(5.6, 6.8), 1)} g/dL`, '12–16', LAB_PLAIN.HB.low],
         ['blood sugar', `${r.int(410, 520)} mg/dL`, '70–140', LAB_PLAIN.GLU.high],
       ]);
-      return { title: `Dangerous ${name} result — ${pn}`, explanation: `${name.charAt(0).toUpperCase() + name.slice(1)} was ${v}. The safe range is ${range}. The AI flagged it as soon as the lab released it. Patient was in ${a.ward.name}, admitted for ${a.diagnosis.toLowerCase()}.`, why, action: `${doc} to review the patient now, start treatment and repeat the test.`, doc };
+      return { title: `Dangerous ${name} result — ${pn}`, explanation: `${name.charAt(0).toUpperCase() + name.slice(1)} was ${v}. The safe range is ${range}. The AI flagged it as soon as the lab released it. Patient was in ${a.ward.name}, admitted for ${a.diagnosis.split(' ').map((w) => (/^[A-Z0-9-]{2,}$/.test(w) ? w : w.toLowerCase())).join(' ')}.`, why, action: `${doc} to review the patient now, start treatment and repeat the test.`, doc };
     }
     if (rule === 'lab.trend.creatinine') {
       const v0 = round(r.float(0.8, 1.1), 2); const v2 = round(v0 * r.float(1.6, 2.1), 2);

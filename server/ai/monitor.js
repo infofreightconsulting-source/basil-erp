@@ -24,7 +24,8 @@ export async function patientContext(patientId) {
 
 const where = (ctx) => (ctx?.bed ? `${ctx.ward}, bed ${ctx.bed}` : 'not admitted');
 const fmt = (v, code) => `${v}${LAB_TESTS[code]?.unit ? ' ' + LAB_TESTS[code].unit : ''}`;
-const who = (ctx) => `${ctx.name} (${ctx.age}${ctx.gender}), ${where(ctx)}${ctx.diagnosis ? `, admitted for ${ctx.diagnosis.toLowerCase()}` : ''}`;
+const midSentence = (t) => t.split(' ').map((w, i) => (i === 0 && !/^[A-Z0-9-]{2,}$/.test(w) ? w.toLowerCase() : /^[A-Z0-9-]{2,}$/.test(w) ? w : w.toLowerCase())).join(' ');
+const who = (ctx) => `${ctx.name} (${ctx.age}${ctx.gender}), ${where(ctx)}${ctx.diagnosis ? `, admitted for ${midSentence(ctx.diagnosis)}` : ''}`;
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // Every alert answers three questions in plain words:
@@ -120,7 +121,7 @@ async function onVitals(ev) {
   await createAlert({
     rule: 'vitals.news2', severity, category: 'clinical', patientId: ctx.id, sourceEventId: ev.id,
     title: `Patient getting worse — ${ctx.name}`,
-    explanation: `The early warning score (NEWS2, used in hospitals worldwide) is now ${score}, up from ${trail[0] ?? score} (${trail.join(' → ')}). ` +
+    explanation: `The early warning score (NEWS2, used in hospitals worldwide) is now ${score}${trail.length > 1 ? `, up from ${trail[0]} (${trail.join(' → ')})` : ' on the first set of vitals recorded'}. ` +
       `Signs: ${parts.join(', ') || 'one vital sign in the danger zone'}. Patient: ${who(ctx)}.`,
     why: severity === 'critical'
       ? 'A score of 7 or more means the patient may become critically ill soon. Acting early prevents cardiac arrests and ICU transfers.'
@@ -162,6 +163,58 @@ async function onDischarge(ev) {
       routeRole: 'cfo', dedupeKey: `rev.claim:${ev.entity_id}`,
     });
   }
+}
+
+
+// ---------- Journey checks (staff-run admissions) ----------
+// When the treating doctor plans a discharge, the AI looks for anything still open on the patient.
+async function onDischargePlanned(ev) {
+  const ctx = await patientContext(ev.patient_id);
+  if (!ctx?.admission_id) return;
+  const [alerts, pending, abnormal] = await Promise.all([
+    many(`SELECT title, severity FROM alerts WHERE patient_id=$1 AND category='clinical' AND status IN ('open','acknowledged') ORDER BY created_at DESC LIMIT 5`, [ctx.id]),
+    many(`SELECT c.name FROM lab_orders o JOIN test_catalogue c ON c.code=o.test_code WHERE o.admission_id=$1 AND o.status IN ('ordered','collected')`, [ctx.admission_id]),
+    many(`SELECT DISTINCT ON (test_code) test_name, value, unit, flag FROM lab_results WHERE admission_id=$1 ORDER BY test_code, resulted_at DESC`, [ctx.admission_id]),
+  ]);
+  const stillOut = abnormal.filter((r) => r.flag === 'critical' || r.flag === 'high' || r.flag === 'low');
+  const issues = [
+    ...alerts.map((a) => `open ${a.severity} alert: ${a.title.split(' — ')[0].toLowerCase()}`),
+    ...pending.map((p) => `${p.name} result not back yet`),
+    ...stillOut.map((r) => `latest ${r.test_name.toLowerCase()} still ${r.flag} (${r.value} ${r.unit})`),
+  ];
+  if (!issues.length) return;
+  await createAlert({
+    rule: 'clin.discharge_check', severity: alerts.some((a) => a.severity === 'critical') ? 'critical' : 'high', category: 'clinical', patientId: ctx.id, sourceEventId: ev.id,
+    title: `Discharge planned with open issues — ${ctx.name}`,
+    explanation: `${ctx.doctor_name || 'The treating doctor'} has planned the discharge of ${who(ctx)}, but ${issues.length === 1 ? 'one thing is' : `${issues.length} things are`} still open: ${issues.join('; ')}.`,
+    why: 'Patients who go home with unresolved results or alerts are more likely to come back or come to harm.',
+    action: `${ctx.doctor_name || 'The treating doctor'} to review these before the patient leaves, or record why it is safe to go.`,
+    evidence: issues.map((i) => ({ label: 'Open', value: i })),
+    routeRole: 'doctor', routeStaffId: ctx.doctor_id, escalateRole: 'md', escalateAfterMin: 30,
+    dedupeKey: `clin.discharge_check:${ctx.admission_id}`,
+  });
+}
+
+// When a final bill goes to an insurer or scheme, check the claim file has what payers ask for.
+async function onBillFinalised(ev) {
+  const { admissionId, amount, payer, insurer } = ev.payload || {};
+  if (!['insurance', 'scheme', 'corporate'].includes(payer)) return;
+  const summary = await one(`SELECT body FROM clinical_notes WHERE admission_id=$1 AND kind='discharge_summary' ORDER BY id DESC LIMIT 1`, [admissionId]);
+  const missing = [];
+  if (!summary) missing.push('discharge summary');
+  else if (!summary.body?.icd10) missing.push('ICD-10 diagnosis code on the discharge summary');
+  if (!insurer) missing.push('name of the insurer or scheme');
+  if (!missing.length) return;
+  const ctx = await one(`SELECT name FROM patients WHERE id=$1`, [ev.patient_id]);
+  await createAlert({
+    rule: 'rev.claim_docs', severity: 'medium', category: 'revenue', patientId: ev.patient_id, sourceEventId: ev.id,
+    title: `Claim file incomplete — ${ctx.name}, ₹${Number(amount).toLocaleString('en-IN')}`,
+    explanation: `The final bill for ${ctx.name} will be claimed from ${insurer || payer}, but the file is missing: ${missing.join(', ')}.`,
+    why: 'Insurers and government schemes return claims that lack these, which delays payment by weeks.',
+    action: 'Insurance desk to get the missing item from the treating doctor before submitting the claim.',
+    evidence: missing.map((m) => ({ label: 'Missing', value: m })),
+    routeRole: 'cfo', escalateRole: 'coo', escalateAfterMin: 240, dedupeKey: `rev.claim_docs:${admissionId}`,
+  });
 }
 
 // ---------- Security rules ----------
@@ -285,6 +338,8 @@ export function startMonitor() {
     if (ev.type === 'lab.result') return onLabResult(ev);
     if (ev.type === 'vitals.recorded') return onVitals(ev);
     if (ev.type === 'ip.discharge') return onDischarge(ev);
+    if (ev.type === 'ip.discharge_planned') return onDischargePlanned(ev);
+    if (ev.type === 'bill.finalised') return onBillFinalised(ev);
     if (ev.type.startsWith('door.')) return onDoor(ev);
   });
   const ops = setInterval(() => operationalScan().catch((e) => console.error('[ai] ops scan', e.message)), 60000);
