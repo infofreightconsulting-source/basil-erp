@@ -4,10 +4,10 @@ import { SevTag, StatusTag, Empty } from './Bits.jsx';
 import { date, dateTime, time } from '../util.js';
 
 const FLAG = {
-  critical: ['Critical', 'text-sev-critical font-semibold', 'bg-red-50 text-sev-critical ring-1 ring-red-200'],
-  high: ['High', 'text-sev-high font-semibold', 'bg-amber-50 text-sev-high ring-1 ring-amber-200'],
-  low: ['Low', 'text-sev-medium font-semibold', 'bg-blue-50 text-sev-medium ring-1 ring-blue-200'],
-  normal: ['Normal', '', 'bg-green-50 text-sev-ok ring-1 ring-green-200'],
+  critical: ['Critical', 'text-sev-critical font-semibold', 'bg-[#FDECEE] text-sev-critical'],
+  high: ['High', 'text-sev-high font-semibold', 'bg-[#FFF3E0] text-sev-high'],
+  low: ['Low', 'text-sev-medium font-semibold', 'bg-blue-50 text-sev-medium'],
+  normal: ['Normal', '', 'bg-[#E9F6EC] text-sev-ok'],
 };
 
 function Spark({ values }) {
@@ -79,16 +79,16 @@ export function VitalsChart({ vitals }) {
 function Field({ label, value }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-medium text-ink-faint">{label}</dt>
-      <dd className="mt-0.5 break-words text-[15px]">{value || <span className="text-ink-faint">Not recorded</span>}</dd>
+      <dt className="text-[12px] text-ink-soft">{label}</dt>
+      <dd className="mt-0.5 break-words text-[13.5px]">{value || <span className="text-ink-faint">Not recorded</span>}</dd>
     </div>
   );
 }
 
 function Block({ icon: Icon, title, children }) {
   return (
-    <div className="rounded-xl border border-ink-line bg-white p-4 sm:p-5">
-      <h4 className="mb-3 flex items-center gap-2 font-display text-base font-semibold"><Icon className="h-4 w-4 text-brand-600" aria-hidden />{title}</h4>
+    <div className="rounded-card border border-ink-line bg-white p-4">
+      <h4 className="mb-2.5 flex items-center gap-2 text-[14px] font-semibold"><Icon className="h-4 w-4 text-ink-soft" strokeWidth={1.8} aria-hidden />{title}</h4>
       {children}
     </div>
   );
@@ -129,7 +129,7 @@ export function History_({ data }) {
         <li key={i} className="relative">
           <span className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-brand-600" aria-hidden />
           <div className="text-xs text-ink-faint">{dateTime(it.at)}</div>
-          <div className="text-[15px]"><span className="font-semibold">{it.kind}</span> · {it.text}</div>
+          <div className="text-[14px]"><span className="font-semibold">{it.kind}</span> · {it.text}</div>
         </li>
       ))}
     </ol>
@@ -149,7 +149,7 @@ export function PatientAlerts({ alerts, currentIds = [] }) {
               {current && <span className="chip bg-brand-600 text-white">This alert</span>}
               <span className="ml-auto text-xs text-ink-faint">Raised {dateTime(x.created_at)}</span>
             </div>
-            <p className="mt-1 text-[15px] font-medium">{x.title}</p>
+            <p className="mt-1 text-[14px] font-medium">{x.title}</p>
             {(x.closed_at || x.outcome_note) && (
               <p className="mt-0.5 text-sm text-ink-soft">
                 {x.closed_at ? `${x.status === 'dismissed' ? 'Marked not useful' : 'Resolved'} ${dateTime(x.closed_at)}${x.closed_by ? ` by ${x.closed_by}` : ''}. ` : ''}
@@ -171,7 +171,7 @@ export default function PatientReport({ data, currentAlertIds = [] }) {
       <Block icon={FlaskConical} title="Laboratory report"><LabTable labs={data.labs} /></Block>
       {data.vitals.length > 1 && <Block icon={Activity} title="Vitals and early warning score"><VitalsChart vitals={data.vitals} /></Block>}
       <Block icon={Stethoscope} title="Treatment and actions taken">
-        {data.treatments?.length ? null : <p className="text-[15px] text-ink-soft">No treatment or intervention details recorded. Medicines and orders are recorded once the pharmacy and orders modules are built.</p>}
+        {data.treatments?.length ? null : <p className="text-[14px] text-ink-soft">No treatment or intervention details recorded. Medicines and orders are recorded once the pharmacy and orders modules are built.</p>}
       </Block>
       <Block icon={History} title="Patient history"><History_ data={data} /></Block>
       <Block icon={BellRing} title="AI alerts for this patient"><PatientAlerts alerts={data.alerts} currentIds={currentAlertIds} /></Block>

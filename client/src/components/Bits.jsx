@@ -8,44 +8,43 @@ export function SevTag({ severity }) {
 }
 
 const STATUS = {
-  open: ['Needs action', 'bg-red-50 text-sev-critical ring-1 ring-red-200'],
-  acknowledged: ['Being handled', 'bg-blue-50 text-brand-700 ring-1 ring-blue-200'],
-  resolved: ['Resolved', 'bg-green-50 text-sev-ok ring-1 ring-green-200'],
-  dismissed: ['Marked not useful', 'bg-slate-50 text-ink-soft ring-1 ring-slate-200'],
+  open: ['Needs action', 'bg-[#FDECEE] text-sev-critical'],
+  acknowledged: ['Being handled', 'bg-brand-100 text-brand-700'],
+  resolved: ['Resolved', 'bg-[#E9F6EC] text-sev-ok'],
+  dismissed: ['Marked not useful', 'bg-surface-hover text-ink-soft'],
 };
 export function StatusTag({ status }) {
-  const [label, cls] = STATUS[status] || [status, 'bg-slate-50 text-ink-soft'];
+  const [label, cls] = STATUS[status] || [status, 'bg-surface-hover text-ink-soft'];
   return <span className={`chip ${cls}`}>{label}</span>;
 }
 
 export function PageHead({ title, sub, children }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 pb-6">
+    <div className="flex flex-wrap items-end justify-between gap-3 pb-5">
       <div className="min-w-0">
-        <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight sm:text-[30px]">{title}</h1>
-        {sub && <p className="mt-1.5 text-[15px] text-ink-soft">{sub}</p>}
+        <h1 className="text-[24px] font-semibold leading-tight text-ink">{title}</h1>
+        {sub && <p className="mt-1 max-w-3xl text-[13.5px] text-ink-soft">{sub}</p>}
       </div>
       {children}
     </div>
   );
 }
 
-export function KpiCard({ icon: Icon, tint = 'bg-brand-100 text-brand-700', label, value, unit, note, tone = '' }) {
+// A figure with its label. No decorative icon tiles: the number is the point.
+// (icon and tint are accepted for compatibility and ignored.)
+export function KpiCard({ label, value, unit, note, tone = '' }) {
   return (
-    <div className="card card-pad flex min-w-0 items-start gap-4">
-      {Icon && <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tint}`}><Icon className="h-5 w-5" aria-hidden /></span>}
-      <div className="min-w-0">
-        <div className="text-[13px] font-medium text-ink-soft">{label}</div>
-        <div className={`num mt-1 text-[30px] font-semibold leading-none ${tone}`}>{value}{unit && <span className="ml-1.5 text-sm font-medium text-ink-faint">{unit}</span>}</div>
-        {note && <div className="mt-2 text-[13px] leading-snug text-ink-soft">{note}</div>}
-      </div>
+    <div className="card min-w-0 px-4 py-3.5">
+      <div className="text-[12.5px] text-ink-soft">{label}</div>
+      <div className={`num mt-1 text-[26px] font-semibold leading-none tracking-tight ${tone || 'text-ink'}`}>{value}{unit && <span className="ml-1 text-[13px] font-normal text-ink-soft">{unit}</span>}</div>
+      {note && <div className="mt-1.5 text-[12px] leading-snug text-ink-soft">{note}</div>}
     </div>
   );
 }
 
 export function Empty({ children, icon: Icon }) {
   return (
-    <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-[15px] text-ink-soft">
+    <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-[13.5px] text-ink-soft">
       {Icon && <Icon className="h-6 w-6 text-ink-faint" aria-hidden />}
       {children}
     </div>
@@ -55,30 +54,30 @@ export function Empty({ children, icon: Icon }) {
 export function Loading({ rows = 3 }) {
   return (
     <div className="space-y-3 py-2" aria-busy="true" aria-label="Loading">
-      {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton h-16" />)}
+      {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton h-12" />)}
     </div>
   );
 }
 
 export function ErrorState({ message, onRetry }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-sev-critical" role="alert">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#F6C9CE] bg-[#FDECEE] px-3.5 py-3 text-[13px] text-sev-critical" role="alert">
       <AlertCircle className="h-4 w-4" aria-hidden /> <span className="flex-1">{message || 'Could not load this.'}</span>
-      {onRetry && <button className="btn btn-line py-1.5" onClick={onRetry}><RotateCw className="h-4 w-4" aria-hidden />Retry</button>}
+      {onRetry && <button className="btn btn-line" onClick={onRetry}><RotateCw className="h-4 w-4" aria-hidden />Retry</button>}
     </div>
   );
 }
 
-export function Section({ title, icon: Icon, action, children, className = '' }) {
+export function Section({ title, action, children, className = '' }) {
   return (
     <section className={`card ${className}`}>
       {(title || action) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 sm:px-6">
-          <h2 className="h-section flex items-center gap-2.5">{Icon && <Icon className="h-5 w-5 text-brand-600" aria-hidden />}{title}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-line px-4 py-3 sm:px-5">
+          <h2 className="h-section">{title}</h2>
           {action}
         </div>
       )}
-      <div className="px-5 pb-5 pt-4 sm:px-6 sm:pb-6">{children}</div>
+      <div className="px-4 py-4 sm:px-5">{children}</div>
     </section>
   );
 }

@@ -17,9 +17,9 @@ export default function Audit() {
     <div>
       <PageHead title="Audit trail" sub="Every sign-in, record opened and change made, with who, when and from where. Entries cannot be edited or deleted." />
       <div className="">
-        <div className="flex flex-wrap gap-2">
+        <div className="seg">
           {[['', 'Everything'], ['auth', 'Sign-ins'], ['patient', 'Patient records'], ['alert', 'Alerts']].map(([k, l]) => (
-            <button key={k} onClick={() => setAction(k)} className={`rounded-xl px-3.5 py-2 text-sm font-semibold ${action === k ? 'bg-brand-900 text-white' : 'border border-ink-line bg-white text-ink-soft'}`}>{l}</button>
+            <button key={k} onClick={() => setAction(k)} aria-pressed={action === k}>{l}</button>
           ))}
         </div>
         <section className="card mt-4 overflow-x-auto">

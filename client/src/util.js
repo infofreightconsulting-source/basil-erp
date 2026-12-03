@@ -22,9 +22,9 @@ export const initials = (name = '') => name.replace(/^(Dr\.|Sr\.)\s*/, '').split
 export const minsBetween = (a, b) => (a && b ? Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000)) : null);
 export const duration = (m) => (m == null ? '—' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
 export const SEV = {
-  critical: { label: 'Critical', dot: 'bg-sev-critical', text: 'text-sev-critical', pill: 'bg-red-50 text-sev-critical ring-1 ring-red-200', border: 'border-l-sev-critical' },
-  high: { label: 'High', dot: 'bg-sev-highDot', text: 'text-sev-high', pill: 'bg-amber-50 text-sev-high ring-1 ring-amber-200', border: 'border-l-sev-highDot' },
-  medium: { label: 'Medium', dot: 'bg-sev-medium', text: 'text-sev-medium', pill: 'bg-blue-50 text-sev-medium ring-1 ring-blue-200', border: 'border-l-sev-medium' },
-  info: { label: 'Info', dot: 'bg-sev-info', text: 'text-sev-info', pill: 'bg-slate-50 text-sev-info ring-1 ring-slate-200', border: 'border-l-slate-300' },
+  critical: { label: 'Critical', dot: 'bg-sev-critical', text: 'text-sev-critical', pill: 'bg-[#FDECEE] text-sev-critical', border: 'border-l-sev-critical' },
+  high: { label: 'High', dot: 'bg-sev-highDot', text: 'text-sev-high', pill: 'bg-[#FFF3E0] text-sev-high', border: 'border-l-sev-highDot' },
+  medium: { label: 'Medium', dot: 'bg-sev-medium', text: 'text-sev-medium', pill: 'bg-brand-100 text-brand-700', border: 'border-l-sev-medium' },
+  info: { label: 'Info', dot: 'bg-sev-info', text: 'text-sev-info', pill: 'bg-surface-hover text-ink-soft', border: 'border-l-slate-300' },
 };
 export const CATEGORY = { clinical: 'Clinical', operations: 'Operations', revenue: 'Revenue', security: 'Security' };

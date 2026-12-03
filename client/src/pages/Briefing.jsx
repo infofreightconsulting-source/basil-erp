@@ -23,15 +23,13 @@ function SectionCard({ s }) {
   const lines = open ? s.lines : s.lines.slice(0, 3);
   return (
     <section className="card card-pad">
-      <h2 className="flex items-center gap-3 font-display text-lg font-semibold">
-        <span className={`grid h-9 w-9 place-items-center rounded-xl ${TINT[s.key]}`}><Icon className="h-4 w-4" aria-hidden /></span>{s.title}
-      </h2>
-      {s.note && <p className="mt-2 text-[13px] text-ink-soft">{s.note}</p>}
-      <ul className="mt-3 space-y-2 text-[15px] leading-relaxed">
-        {lines.map((l, i) => <li key={i} className="flex gap-2"><span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-600" aria-hidden />{l}</li>)}
+      <h2 className="flex items-center gap-2 h-section"><Icon className="h-4 w-4 text-ink-soft" strokeWidth={1.8} aria-hidden />{s.title}</h2>
+      {s.note && <p className="mt-1 text-[12.5px] text-ink-soft">{s.note}</p>}
+      <ul className="mt-2.5 space-y-1.5 text-[13.5px] leading-relaxed">
+        {lines.map((l, i) => <li key={i} className="flex gap-2"><span className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-ink-faint" aria-hidden />{l}</li>)}
       </ul>
       {long && (
-        <button className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <button className="mt-2 inline-flex items-center gap-1 text-[13px] text-brand-600" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {open ? 'Show less' : `Show all ${s.lines.length}`}<ChevronDown className={`h-4 w-4 transition ${open ? 'rotate-180' : ''}`} aria-hidden />
         </button>
       )}
@@ -89,36 +87,35 @@ export default function Briefing() {
   const first = me.user.name.replace(/^(Dr\.|Sr\.)\s*/, '').split(' ')[0];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight">Morning briefing</h1>
-        <p className="mt-1.5 text-[15px] text-ink-soft">For {date(b.day)} and right now · written by the AI from the hospital's own data · last updated {time(b.generatedAt)}</p>
+        <h1 className="text-[24px] font-semibold leading-tight">Morning briefing</h1>
+        <p className="mt-1 max-w-3xl text-[13.5px] text-ink-soft">For {date(b.day)} and right now · written by the AI from the hospital's own data · last updated {time(b.generatedAt)}</p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-5 rounded-card bg-gradient-to-r from-[#0B1B3F] to-[#1D4ED8] px-6 py-6 text-white shadow-card">
-        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10"><Mic className="h-6 w-6 text-brand-300" aria-hidden /></span>
+      <div className="card flex flex-wrap items-center gap-4 px-4 py-3.5 sm:px-5">
         <div className="min-w-0 flex-1">
-          <div className="font-display text-xl font-semibold">{b.greeting}, {first}.</div>
-          <div className="text-sm text-brand-100">
+          <div className="text-[14.5px] font-semibold">{b.greeting}, {first}.</div>
+          <div className="text-[12.5px] text-ink-soft" aria-live="polite">
             {state === 'playing' ? `Playing · line ${line + 1} of ${b.script.length}` : state === 'paused' ? `Paused at line ${line + 1} of ${b.script.length}` : `${b.script.length} short lines · about ${Math.max(1, Math.round(b.script.join(' ').split(' ').length / 150))} minutes spoken`}
           </div>
         </div>
         {canSpeak ? (
           <div className="flex items-center gap-2">
             {state === 'playing'
-              ? <button className="btn bg-white px-5 py-2.5 text-brand-900 hover:bg-brand-100" onClick={pause}><Pause className="h-4 w-4" aria-hidden />Pause</button>
-              : <button className="btn bg-white px-5 py-2.5 text-brand-900 hover:bg-brand-100" onClick={play}><Play className="h-4 w-4" aria-hidden />{state === 'paused' ? 'Resume' : 'Play morning briefing'}</button>}
-            {state !== 'idle' && <button className="btn border border-white/30 text-white hover:bg-white/10" onClick={stop}><Square className="h-4 w-4" aria-hidden />Stop</button>}
+              ? <button className="btn btn-primary" onClick={pause}><Pause className="h-3.5 w-3.5" aria-hidden />Pause</button>
+              : <button className="btn btn-primary" onClick={play}><Play className="h-3.5 w-3.5" aria-hidden />{state === 'paused' ? 'Resume' : 'Play briefing'}</button>}
+            {state !== 'idle' && <button className="btn btn-line" onClick={stop}><Square className="h-3.5 w-3.5" aria-hidden />Stop</button>}
           </div>
-        ) : <span className="text-sm text-brand-100">This browser cannot read aloud; the briefing is shown as text below.</span>}
+        ) : <span className="text-[12.5px] text-ink-soft">This browser cannot read aloud; the briefing is shown as text below.</span>}
       </div>
       {speechError && <p className="text-sm text-sev-critical" role="alert">{speechError}</p>}
 
-      <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2 min-[900px]:grid-cols-4">
-        {b.kpis.map((k, i) => <KpiCard key={k.label} icon={[Gauge, BedDouble, Stethoscope, IndianRupee][i]} tint={['bg-blue-100 text-blue-700', 'bg-rose-100 text-rose-700', 'bg-indigo-100 text-indigo-700', 'bg-emerald-100 text-emerald-700'][i]} label={k.label} value={k.value} />)}
+      <div className="grid grid-cols-2 gap-3 min-[900px]:grid-cols-4">
+        {b.kpis.map((k) => <KpiCard key={k.label} label={k.label} value={k.value} />)}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2">
         {b.sections.map((s) => <SectionCard key={s.key} s={s} />)}
       </div>
 
@@ -128,13 +125,13 @@ export default function Briefing() {
           <ChevronDown className={`h-5 w-5 text-ink-soft transition ${showTranscript ? 'rotate-180' : ''}`} aria-hidden />
         </button>
         {showTranscript && (
-          <div className="mt-4 space-y-1 text-[16px] leading-relaxed">
+          <div className="mt-3 space-y-0.5 text-[13.5px] leading-relaxed">
             {b.script.map((s, i) => (
               <p key={i} className={`rounded-lg px-3 py-1 transition-colors ${line === i ? 'bg-brand-100 text-ink' : line >= 0 ? 'text-ink-faint' : 'text-ink'} ${s === 'Yesterday:' ? 'pt-3 text-sm font-semibold text-ink-soft' : ''}`}>{s}</p>
             ))}
           </div>
         )}
-        <p className="mt-5 border-t border-ink-line pt-4 text-[13px] leading-relaxed text-ink-soft">{b.voiceNote}</p>
+        <p className="mt-4 border-t border-ink-line pt-3 text-[12.5px] leading-relaxed text-ink-soft">{b.voiceNote}</p>
       </section>
     </div>
   );

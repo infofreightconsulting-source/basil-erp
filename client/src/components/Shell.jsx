@@ -17,8 +17,8 @@ function NavItems({ mods, onNavigate }) {
     const Icon = ICONS[m.key];
     return (
       <NavLink key={m.key} to={m.path} onClick={onNavigate}
-        className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition ${isActive ? 'bg-brand-600/30 text-white ring-1 ring-brand-300/30' : 'text-brand-100/80 hover:bg-white/10 hover:text-white'}`}>
-        <Icon className="h-[18px] w-[18px]" aria-hidden />{m.label}
+        className={({ isActive }) => `group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13.5px] ${isActive ? 'bg-white font-medium text-ink shadow-sel' : 'text-ink hover:bg-black/[0.04]'}`}>
+        {({ isActive }) => (<><Icon className={`h-4 w-4 ${isActive ? 'text-brand-600' : 'text-ink-soft'}`} strokeWidth={1.8} aria-hidden />{m.label}</>)}
       </NavLink>
     );
   });
@@ -26,27 +26,27 @@ function NavItems({ mods, onNavigate }) {
 
 function Sidebar({ me, mods, onNavigate, onSignOut }) {
   return (
-    <div className="flex h-full flex-col bg-brand-900 text-brand-100">
-      <div className="flex items-center gap-3 px-5 pb-6 pt-5">
-        <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-600">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden><path d="M3 13h4l2-5 3 9 2-6 2 2h5" stroke="#7DD3FC" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    <div className="flex h-full flex-col border-r border-ink-line bg-surface-side">
+      <div className="flex items-center gap-2.5 px-4 pb-4 pt-4">
+        <span className="grid h-7 w-7 place-items-center rounded-[7px] bg-brand-600" aria-hidden>
+          <svg viewBox="0 0 24 24" className="h-4 w-4"><path d="M3 13h4l2-5 3 9 2-6 2 2h5" stroke="white" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </span>
-        <div className="min-w-0">
-          <div className="font-display text-lg font-semibold leading-tight text-white">Basil</div>
-          <div className="truncate text-xs text-brand-200">{me.hospital.name}</div>
+        <div className="min-w-0 leading-tight">
+          <div className="text-[14px] font-semibold text-ink">Basil</div>
+          <div className="truncate text-[11.5px] text-ink-soft">{me.hospital.name}</div>
         </div>
       </div>
-      <nav className="flex-1 space-y-1 px-3" aria-label="Main">
+      <nav className="flex-1 space-y-px px-2.5" aria-label="Main">
         <NavItems mods={mods} onNavigate={onNavigate} />
       </nav>
-      <div className="px-3 pb-3">
-        <button onClick={onSignOut} className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] font-medium text-brand-100/80 hover:bg-white/10 hover:text-white">
-          <LogOut className="h-[18px] w-[18px]" aria-hidden />Sign out
+      <div className="px-2.5 pb-2">
+        <button onClick={onSignOut} className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13.5px] text-ink hover:bg-black/[0.04]">
+          <LogOut className="h-4 w-4 text-ink-soft" strokeWidth={1.8} aria-hidden />Sign out
         </button>
       </div>
-      <div className="border-t border-white/10 px-5 py-4 text-xs leading-relaxed text-brand-200">
-        Demo hospital with synthetic data. No real patient appears anywhere in this system.
-        <div className="mt-2 text-brand-200/70">Team PGSN · PGSN Soft Tech Private Limited · Hyderabad</div>
+      <div className="border-t border-ink-line px-4 py-3 text-[11px] leading-relaxed text-ink-faint">
+        Demo hospital with synthetic data. No real patient appears in this system.
+        <div className="mt-1">PGSN Soft Tech Private Limited, Hyderabad</div>
       </div>
     </div>
   );
@@ -79,41 +79,41 @@ export default function Shell({ children }) {
 
   return (
     <div className="flex h-full">
-      <aside className="hidden w-[248px] shrink-0 md:block"><Sidebar me={me} mods={mods} onSignOut={signOut} /></aside>
+      <aside className="hidden w-[232px] shrink-0 md:block"><Sidebar me={me} mods={mods} onSignOut={signOut} /></aside>
 
       {drawer && (
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <button className="absolute inset-0 bg-brand-950/50" aria-label="Close menu" onClick={() => setDrawer(false)} />
-          <div className="relative h-full w-[272px] shadow-pop">
+          <button className="absolute inset-0 bg-black/30" aria-label="Close menu" onClick={() => setDrawer(false)} />
+          <div className="relative h-full w-[260px] shadow-pop">
             <Sidebar me={me} mods={mods} onNavigate={() => setDrawer(false)} onSignOut={signOut} />
-            <button className="absolute right-3 top-5 rounded-lg p-1.5 text-white hover:bg-white/10" aria-label="Close menu" onClick={() => setDrawer(false)}><X className="h-5 w-5" /></button>
+            <button className="absolute right-2 top-3.5 rounded-md p-1.5 text-ink-soft hover:bg-black/5" aria-label="Close menu" onClick={() => setDrawer(false)}><X className="h-5 w-5" /></button>
           </div>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="relative z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-ink-line bg-white px-4 sm:px-6">
+        <header className="relative z-30 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-ink-line bg-white/90 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-3">
-            <button className="rounded-lg p-2 text-ink hover:bg-brand-50 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu className="h-5 w-5" /></button>
+            <button className="rounded-md p-1.5 text-ink hover:bg-surface-hover md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu className="h-5 w-5" /></button>
             <Pulse />
           </div>
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex items-center gap-1 sm:gap-2">
             <NotificationBell />
             <div className="relative">
-              <button onClick={() => setMenu((v) => !v)} className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-brand-50" aria-haspopup="menu" aria-expanded={menu}>
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-600 text-sm font-semibold text-white">{initials(me.user.name)}</span>
+              <button onClick={() => setMenu((v) => !v)} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-surface-hover" aria-haspopup="menu" aria-expanded={menu}>
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-surface-sel text-[11px] font-semibold text-ink">{initials(me.user.name)}</span>
                 <span className="hidden text-left leading-tight sm:block">
-                  <span className="block text-sm font-semibold text-ink">{me.user.name}</span>
-                  <span className="block text-xs text-ink-soft">{me.user.title}</span>
+                  <span className="block text-[13px] font-medium text-ink">{me.user.name}</span>
+                  <span className="block text-[11.5px] text-ink-soft">{me.user.title}</span>
                 </span>
                 <ChevronDown className="hidden h-4 w-4 text-ink-faint sm:block" aria-hidden />
               </button>
               {menu && (
-                <div className="absolute right-0 z-40 mt-2 w-60 rounded-xl border border-ink-line bg-white p-1.5 shadow-pop" role="menu">
+                <div className="absolute right-0 z-40 mt-1.5 w-56 rounded-lg bg-white p-1 shadow-pop" role="menu">
                   {['admin', 'ceo'].includes(me.user.role) && (
-                    <button role="menuitem" onClick={reset} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-brand-50"><RotateCcw className="h-4 w-4" aria-hidden />Reset demo hospital</button>
+                    <button role="menuitem" onClick={reset} className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] hover:bg-brand-600 hover:text-white"><RotateCcw className="h-4 w-4" aria-hidden />Reset demo hospital</button>
                   )}
-                  <button role="menuitem" onClick={signOut} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-brand-50"><LogOut className="h-4 w-4" aria-hidden />Sign out</button>
+                  <button role="menuitem" onClick={signOut} className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] hover:bg-brand-600 hover:text-white"><LogOut className="h-4 w-4" aria-hidden />Sign out</button>
                 </div>
               )}
             </div>
@@ -122,7 +122,7 @@ export default function Shell({ children }) {
         <main className={`min-h-0 flex-1 overflow-y-auto ${tour?.active ? 'pb-44' : ''}`} id="main">
           {resetting
             ? <div className="grid h-full place-items-center text-ink-soft">Resetting the demo hospital…</div>
-            : <div className="mx-auto w-full max-w-[1480px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div>}
+            : <div className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">{children}</div>}
         </main>
       </div>
     </div>

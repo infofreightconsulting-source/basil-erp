@@ -11,7 +11,7 @@ import { ErrorState } from './Bits.jsx';
 import { ago, dateTime, SEV } from '../util.js';
 
 export const NOTIF_CATEGORY = {
-  clinical_alert: ['Patient alerts', HeartPulse, 'bg-red-50 text-sev-critical'],
+  clinical_alert: ['Patient alerts', HeartPulse, 'bg-[#FDECEE] text-sev-critical'],
   adt: ['Admissions and discharges', BedDouble, 'bg-brand-100 text-brand-700'],
   appointment: ['Appointments', CalendarCheck, 'bg-brand-100 text-brand-700'],
   lab: ['Lab results', FlaskConical, 'bg-violet-50 text-violet-700'],
@@ -55,10 +55,10 @@ export function NotificationsProvider({ children }) {
 function AlertState({ n }) {
   if (!n.alert_id || !n.alert_status) return null;
   const map = {
-    open: ['Needs action', 'bg-red-50 text-sev-critical ring-1 ring-red-200'],
-    acknowledged: [`Being handled${n.alert_ack_by ? ` by ${n.alert_ack_by}` : ''}`, 'bg-amber-50 text-sev-high ring-1 ring-amber-200'],
-    resolved: ['Resolved', 'bg-green-50 text-sev-ok ring-1 ring-green-200'],
-    dismissed: ['Closed as not useful', 'bg-slate-50 text-ink-soft ring-1 ring-slate-200'],
+    open: ['Needs action', 'bg-[#FDECEE] text-sev-critical'],
+    acknowledged: [`Being handled${n.alert_ack_by ? ` by ${n.alert_ack_by}` : ''}`, 'bg-[#FFF3E0] text-sev-high'],
+    resolved: ['Resolved', 'bg-[#E9F6EC] text-sev-ok'],
+    dismissed: ['Closed as not useful', 'bg-surface-hover text-ink-soft'],
   };
   const [l, c] = map[n.alert_status] || [];
   return l ? <span className={`chip ${c}`}>{l}</span> : null;
@@ -69,34 +69,34 @@ export function NotificationItem({ n, onOpen, onAck, acking, compact, selectable
   const unread = !n.read_at;
   const sev = SEV[n.priority] || SEV.info;
   return (
-    <li className={`group relative flex gap-3 ${compact ? 'px-4 py-3' : 'px-4 py-4 sm:px-5'} ${unread ? 'bg-brand-50/70' : 'bg-white'} hover:bg-brand-50`}>
+    <li className={`group relative flex gap-2.5 ${compact ? 'px-4 py-2.5' : 'px-4 py-3 sm:px-5'} bg-white hover:bg-surface-hover`}>
       {selectable && (
         <input type="checkbox" className="relative z-10 mt-2.5 h-4 w-4 shrink-0 rounded border-ink-line accent-brand-600" checked={selected} onChange={onSelect}
           aria-label={`Select: ${n.title}`} />
       )}
-      <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full ${tint}`} aria-hidden><Icon className="h-[18px] w-[18px]" /></span>
+      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${n.priority === 'critical' ? 'text-sev-critical' : 'text-ink-soft'}`} strokeWidth={1.8} aria-hidden />
       <div className="min-w-0 flex-1">
         <button type="button" onClick={() => onOpen(n)} className="block w-full text-left focus:outline-none" aria-label={`${unread ? 'Unread. ' : ''}${PRIORITY_LABEL[n.priority]} priority. ${n.title}`}>
           <span className="absolute inset-0" aria-hidden />
-          <span className={`block text-[14px] leading-snug ${unread ? 'font-semibold text-ink' : 'font-medium text-ink-soft'}`}>{n.title}</span>
-          {n.body && <span className={`mt-0.5 block text-[13px] leading-snug text-ink-soft ${compact ? 'line-clamp-2' : ''}`}>{n.body}</span>}
+          <span className={`block text-[13.5px] leading-snug ${unread ? 'font-semibold text-ink' : 'text-ink'}`}>{n.title}</span>
+          {n.body && <span className={`mt-0.5 block text-[12.5px] leading-snug text-ink-soft ${compact ? 'line-clamp-2' : ''}`}>{n.body}</span>}
         </button>
-        <div className="relative mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-soft">
+        <div className="relative mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-soft">
           <span className={`chip ${sev.pill}`}>{PRIORITY_LABEL[n.priority]}</span>
           <AlertState n={n} />
-          {!compact && <span className="chip bg-slate-50 text-ink-soft ring-1 ring-slate-200">{label}</span>}
+          {!compact && <span className="chip bg-surface-hover text-ink-soft">{label}</span>}
           <time dateTime={n.updated_at} title={dateTime(n.updated_at)}>{ago(n.updated_at)}</time>
           {n.group_count > 1 && <span>· {n.group_count} updates</span>}
           {n.archived_at && <span>· Archived</span>}
           {n.can_act && onAck && (
             <button type="button" onClick={(e) => { e.stopPropagation(); onAck(n); }} disabled={acking}
-              className="relative z-10 ml-auto inline-flex items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
+              className="relative z-10 ml-auto inline-flex h-6 items-center gap-1 rounded-md bg-brand-600 px-2 text-[12px] font-medium text-white hover:bg-brand-700 disabled:opacity-60">
               {acking && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />}I'm on it
             </button>
           )}
         </div>
       </div>
-      {unread && <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-600" aria-hidden title="Unread" />}
+      {unread && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-600" aria-hidden title="Unread" />}
     </li>
   );
 }
@@ -185,32 +185,32 @@ export function NotificationBell() {
 
   return (
     <div className="relative" ref={wrapRef}>
-      <button ref={btnRef} type="button" onClick={() => setOpenMenu((v) => !v)} className="relative rounded-xl p-2.5 text-ink hover:bg-brand-50"
+      <button ref={btnRef} type="button" onClick={() => setOpenMenu((v) => !v)} className="relative rounded-lg p-1.5 text-ink hover:bg-surface-hover"
         aria-haspopup="dialog" aria-expanded={openMenu} aria-label={`Notifications${n.unread ? `, ${n.unread} unread` : ''}`}>
-        <Bell className="h-5 w-5" aria-hidden />
+        <Bell className="h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden />
         {n.unread > 0 && (
-          <span className={`num absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-semibold text-white ${n.critical ? 'bg-sev-critical' : 'bg-red-500'}`} aria-hidden>{badge}</span>
+          <span className="num absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-sev-critical px-1 text-[10px] font-semibold text-white" aria-hidden>{badge}</span>
         )}
       </button>
       {openMenu && (
         <div role="dialog" aria-label="Notifications"
-          className="fixed inset-x-2 top-[68px] z-[60] flex max-h-[calc(100vh-84px)] flex-col overflow-hidden rounded-2xl border border-ink-line bg-white shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[420px] sm:max-h-[min(640px,calc(100vh-96px))]">
+          className="fixed inset-x-2 top-[56px] z-[60] flex max-h-[calc(100vh-72px)] flex-col overflow-hidden rounded-xl bg-white shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[420px] sm:max-h-[min(640px,calc(100vh-96px))]">
           <div className="flex items-center justify-between gap-2 border-b border-ink-line px-4 py-3">
-            <h2 className="flex items-center gap-2 whitespace-nowrap font-display text-base font-semibold">Notifications{n.unread ? <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-700">{n.unread} unread</span> : null}</h2>
+            <h2 className="flex items-center gap-2 whitespace-nowrap text-[14px] font-semibold">Notifications{n.unread ? <span className="text-[12px] font-normal text-ink-soft">{n.unread} unread</span> : null}</h2>
             <div className="flex items-center gap-1">
-              <button type="button" onClick={markAll} disabled={!n.unread} title="Mark all as read" className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50 disabled:text-ink-faint disabled:hover:bg-transparent">
+              <button type="button" onClick={markAll} disabled={!n.unread} title="Mark all as read" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-brand-600 hover:bg-surface-hover disabled:text-ink-faint disabled:hover:bg-transparent">
                 <CheckCheck className="h-4 w-4" aria-hidden /><span className="sr-only sm:not-sr-only">Mark all as read</span>
               </button>
               <button type="button" onClick={() => { close(); nav('/notifications?settings=1'); }} className="rounded-lg p-1.5 text-ink-soft hover:bg-brand-50" aria-label="Notification settings"><Settings className="h-4 w-4" /></button>
               <button type="button" onClick={close} className="rounded-lg p-1.5 text-ink-soft hover:bg-brand-50 sm:hidden" aria-label="Close notifications"><X className="h-4 w-4" /></button>
             </div>
           </div>
-          <div className="flex gap-1 px-4 pt-2" role="tablist" aria-label="Show">
+          <div className="px-4 pt-2.5"><div className="seg" role="tablist" aria-label="Show">
             {[['all', 'All'], ['unread', 'Unread']].map(([k, l]) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setItems(null); load(k); }}
-                className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === k ? 'bg-brand-900 text-white' : 'text-ink-soft hover:bg-brand-50'}`}>{l}</button>
+                className="">{l}</button>
             ))}
-          </div>
+          </div></div>
           <div className="mt-2 min-h-0 flex-1 overflow-y-auto border-t border-ink-line">
             {err ? <div className="p-4"><ErrorState message={`Could not load notifications. ${err}`} onRetry={() => load()} /></div>
               : !items ? <div className="space-y-2 p-4" aria-busy="true"><div className="skeleton h-14" /><div className="skeleton h-14" /><div className="skeleton h-14" /></div>
@@ -227,7 +227,7 @@ export function NotificationBell() {
               )}
           </div>
           <div className="border-t border-ink-line p-2">
-            <button type="button" onClick={() => { close(); nav('/notifications'); }} className="w-full rounded-lg py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">View all notifications</button>
+            <button type="button" onClick={() => { close(); nav('/notifications'); }} className="w-full rounded-md py-1.5 text-[13px] text-brand-600 hover:bg-surface-hover">View all notifications</button>
           </div>
         </div>
       )}

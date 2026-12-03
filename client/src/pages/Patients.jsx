@@ -29,8 +29,8 @@ export default function Patients() {
                 {data.patients.map((p) => (
                   <tr key={p.id} className="hover:bg-brand-50">
                     <td className="py-3 pl-5 pr-4">
-                      <Link to={`/patients/${p.id}`} className="flex items-center gap-3 font-semibold text-brand-700 hover:underline">
-                        <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-100 text-xs text-brand-700" aria-hidden>{initials(p.name)}</span>{p.name}
+                      <Link to={`/patients/${p.id}`} className="font-medium text-brand-600 hover:underline">
+                        {p.name}
                       </Link>
                     </td>
                     <td className="num px-4 py-3 text-ink-soft">{p.uhid}</td>

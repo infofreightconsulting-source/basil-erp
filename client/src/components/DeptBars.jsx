@@ -51,7 +51,7 @@ export default function DeptBars({ departments, limit = 12 }) {
       <div className="relative overflow-hidden transition-[height] duration-300 motion-reduce:transition-none" style={{ height: visible * ROW }}
         onMouseLeave={() => setTip(null)}>
         <div className="pointer-events-none absolute inset-y-0 right-10" style={{ left: LABEL_W }} aria-hidden>
-          {ticks.map((t) => <div key={t} className="absolute inset-y-0 border-l border-[#E5EDF9]" style={{ left: `${(t / max) * 100}%` }} />)}
+          {ticks.map((t) => <div key={t} className="absolute inset-y-0 border-l border-[#EDEDF0]" style={{ left: `${(t / max) * 100}%` }} />)}
         </div>
         <ul aria-label="Outpatients by department today">
           {ordered.map((d) => {
@@ -61,11 +61,11 @@ export default function DeptBars({ departments, limit = 12 }) {
               <li key={d.id} tabIndex={hiddenRow ? -1 : 0} aria-hidden={hiddenRow}
                 aria-label={`${d.name}: ${d.total} patients, ${d.waiting} waiting, ${d.in_consult} in consultation, ${d.done} completed`}
                 onMouseEnter={() => setTip({ d, i })} onFocus={() => setTip({ d, i })} onBlur={() => setTip(null)}
-                className={`absolute inset-x-0 flex items-center rounded-lg outline-none transition-[transform,opacity] duration-500 ${hiddenRow ? 'opacity-0' : 'opacity-100'} ease-out hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-600 motion-reduce:transition-none`}
+                className={`absolute inset-x-0 flex items-center rounded-lg outline-none transition-[transform,opacity] duration-500 ${hiddenRow ? 'opacity-0' : 'opacity-100'} ease-out hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-brand-600 motion-reduce:transition-none`}
                 style={{ height: ROW, transform: `translateY(${i * ROW}px)` }}>
-                <span className="shrink-0 truncate pr-3 text-right text-[13px] text-ink" style={{ width: LABEL_W }}>{d.name}</span>
-                <span className="relative mr-10 h-[18px] flex-1">
-                  <span className="absolute inset-y-0 left-0 rounded-r-md bg-[#2563EB] transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                <span className="shrink-0 truncate pr-3 text-right text-[12.5px] text-ink" style={{ width: LABEL_W }}>{d.name}</span>
+                <span className="relative mr-10 h-[14px] flex-1">
+                  <span className="absolute inset-y-0 left-0 rounded-r-[3px] bg-brand-600 transition-[width] duration-500 ease-out motion-reduce:transition-none"
                     style={{ width: `${(d.total / max) * 100}%` }} />
                   <span className="num absolute top-1/2 -translate-y-1/2 pl-1.5 text-xs font-semibold text-ink transition-[left] duration-500 ease-out motion-reduce:transition-none"
                     style={{ left: `${(d.total / max) * 100}%` }}><AnimatedNumber value={d.total} /></span>
@@ -75,7 +75,7 @@ export default function DeptBars({ departments, limit = 12 }) {
           })}
         </ul>
         {tip && tip.i < visible && (
-          <div role="tooltip" className="pointer-events-none absolute z-10 w-56 rounded-xl border border-ink-line bg-white p-3 text-[13px] shadow-pop"
+          <div role="tooltip" className="pointer-events-none absolute z-10 w-52 rounded-lg bg-white p-2.5 text-[12.5px] shadow-pop"
             style={{ top: Math.min(tip.i * ROW + ROW, visible * ROW - 70), left: LABEL_W + 16 }}>
             <div className="font-semibold">{tip.d.name}</div>
             <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-ink-soft">
@@ -91,10 +91,10 @@ export default function DeptBars({ departments, limit = 12 }) {
         {ticks.map((t) => <span key={t} className="num absolute top-1 -translate-x-1/2 text-xs text-ink-soft" style={{ left: `${(t / max) * 100}%` }}>{fmtNum(t)}</span>)}
       </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-soft">
         <span>Patients registered today (seen or waiting), excluding no-shows. Resets at midnight IST.</span>
         {departments.length > limit && (
-          <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => setAll((v) => !v)} aria-expanded={all}>
+          <button type="button" className="text-brand-600 hover:underline" onClick={() => setAll((v) => !v)} aria-expanded={all}>
             {all ? `Show top ${limit}` : `Show all ${departments.length} departments`}
           </button>
         )}

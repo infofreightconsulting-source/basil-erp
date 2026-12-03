@@ -18,17 +18,16 @@ export default function PatientDetail() {
   if (!d) return <Loading rows={4} />;
   const { patient: p, admission: a } = d;
   return (
-    <div className="space-y-6">
-      <Link to={back[0]} className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden />{back[1]}</Link>
+    <div className="space-y-4">
+      <Link to={back[0]} className="inline-flex items-center gap-1 text-[13px] text-brand-600 hover:underline"><ArrowLeft className="h-3.5 w-3.5" aria-hidden />{back[1]}</Link>
       <div className="card card-pad flex flex-wrap items-center gap-5">
-        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-brand-600 font-display text-lg font-semibold text-white" aria-hidden>{initials(p.name)}</span>
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-[28px] font-semibold leading-tight">{p.name}</h1>
-          <p className="mt-1 text-[15px] text-ink-soft">{p.age} years, {p.gender === 'F' ? 'female' : 'male'} · UHID {p.uhid} · ABHA {p.abha || 'not linked'} · synthetic record</p>
+          <h1 className="text-[22px] font-semibold leading-tight">{p.name}</h1>
+          <p className="mt-1 text-[13px] text-ink-soft">{p.age} years, {p.gender === 'F' ? 'female' : 'male'} · UHID {p.uhid} · ABHA {p.abha || 'not linked'} · synthetic record</p>
         </div>
         {a && (
-          <div className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm">
-            <div className="flex items-center gap-2 font-semibold"><BedDouble className="h-4 w-4 text-brand-600" aria-hidden />{a.ward}, bed {a.bed}</div>
+          <div className="border-l border-ink-line pl-5 text-[13px]">
+            <div className="font-medium">{a.ward}, bed {a.bed}</div>
             <div className="mt-0.5 text-ink-soft">{a.department} · {a.doctor}</div>
             <div className="text-ink-soft">Admitted {dateTime(a.admitted_at)}</div>
           </div>

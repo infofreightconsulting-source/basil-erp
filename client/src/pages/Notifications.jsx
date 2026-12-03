@@ -137,7 +137,7 @@ export default function Notifications() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHead title="Notifications" sub="Everything sent to you: alerts for your patients and areas, updates for your role, and system messages. Reading a notification does not acknowledge or resolve the alert behind it.">
         <div className="flex flex-wrap gap-2">
           <button className="btn btn-line" onClick={markAll} disabled={busy || !notif.unread}><CheckCheck className="h-4 w-4" aria-hidden />Mark all as read</button>
@@ -148,11 +148,11 @@ export default function Notifications() {
       {showPrefs && <Preferences onClose={() => setParams({})} />}
 
       <div className="card p-4 sm:p-5">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Show">
+        <div className="seg" role="tablist" aria-label="Show">
           {VIEWS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={view === k} onClick={() => switchView(k)}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${view === k ? 'bg-brand-900 text-white' : 'text-ink-soft hover:bg-brand-50'}`}>
-              {l}{k === 'unread' && notif.unread > 0 && <span className={`num rounded-full px-2 py-0.5 text-xs ${view === k ? 'bg-white/20' : 'bg-brand-100 text-brand-700'}`}>{notif.unread}</span>}
+              className="">
+              {l}{k === 'unread' && notif.unread > 0 && <span className="num text-[12px] text-ink-soft">{notif.unread}</span>}
             </button>
           ))}
         </div>
@@ -171,7 +171,7 @@ export default function Notifications() {
           <input className="input" type="date" aria-label="From date" value={f.from} onChange={(e) => setFilter({ from: e.target.value })} />
           <input className="input" type="date" aria-label="To date" value={f.to} onChange={(e) => setFilter({ to: e.target.value })} />
         </div>
-        {filtered && <button className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700" onClick={clear}><X className="h-4 w-4" aria-hidden />Clear filters</button>}
+        {filtered && <button className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-brand-600" onClick={clear}><X className="h-4 w-4" aria-hidden />Clear filters</button>}
       </div>
 
       <section className="card overflow-hidden" aria-label="Notification list">

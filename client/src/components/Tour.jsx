@@ -37,8 +37,8 @@ export function TourProvider({ children }) {
           <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4">
             <div className="min-w-0 flex-1">
               <div className="text-xs font-medium text-brand-700">Guided tour · step {step + 1} of {stops.length}</div>
-              <div className="mt-0.5 font-display text-lg font-semibold">{stop.title}</div>
-              <p className="mt-0.5 max-w-3xl text-[15px] leading-snug text-ink-soft">{stop.text}</p>
+              <div className="mt-0.5 text-[15px] font-semibold">{stop.title}</div>
+              <p className="mt-0.5 max-w-3xl text-[14px] leading-snug text-ink-soft">{stop.text}</p>
             </div>
             <div className="flex items-center gap-2">
               {step < stops.length - 1 && <button className="btn btn-ghost" onClick={() => setStep(-1)}>Skip</button>}

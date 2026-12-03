@@ -22,9 +22,9 @@ const SEV_RANK = { critical: 0, high: 1, medium: 2, info: 3 };
 
 function Row({ label, children }) {
   return (
-    <div className="grid gap-1 sm:grid-cols-[160px_1fr] sm:gap-5">
-      <div className="text-sm font-semibold">{label}</div>
-      <div className="min-w-0 text-[15px] leading-relaxed text-ink-soft">{children}</div>
+    <div className="grid gap-0.5 sm:grid-cols-[150px_1fr] sm:gap-4">
+      <div className="text-[13px] text-ink-soft">{label}</div>
+      <div className="min-w-0 text-[13.5px] leading-relaxed text-ink">{children}</div>
     </div>
   );
 }
@@ -37,17 +37,17 @@ function AlertReport({ a, onAct, busy }) {
   const ackMins = minsBetween(a.created_at, a.ack_at);
   const closeMins = minsBetween(a.created_at, a.closed_at);
   return (
-    <div className="space-y-3.5 rounded-xl border border-ink-line bg-white p-4 sm:p-5">
+    <div className="space-y-2.5 rounded-lg border border-ink-line bg-white p-4">
       <div className="flex flex-wrap items-center gap-2">
         <SevTag severity={a.severity} /><StatusTag status={a.status} />
-        <span className="text-[13px] text-ink-soft">Detected {dateTime(a.created_at)} · {RULES[a.rule] || a.rule}</span>
+        <span className="text-[12px] text-ink-soft">Detected {dateTime(a.created_at)} · {RULES[a.rule] || a.rule}</span>
       </div>
-      <h4 className="font-display text-[17px] font-semibold leading-snug text-ink">{a.title}</h4>
+      <h4 className="text-[14px] font-semibold leading-snug text-ink">{a.title}</h4>
       <Row label="What happened">{a.explanation}</Row>
       {a.why && <Row label="Why it matters">{a.why}</Row>}
       {a.action && (
         <Row label="What to do">
-          <span className="block rounded-xl bg-brand-100/70 px-3.5 py-2.5 font-medium text-ink">{a.action}<span className="mt-1 block text-xs font-normal text-ink-soft">AI recommendation. The responsible team decides.</span></span>
+          <span className="block font-medium">{a.action}<span className="mt-0.5 block text-[12px] font-normal text-ink-soft">AI recommendation. The responsible team decides.</span></span>
         </Row>
       )}
       <Row label="Who has it">
@@ -58,7 +58,7 @@ function AlertReport({ a, onAct, busy }) {
       {a.ack_at && <Row label="Acknowledged">{a.ack_by} at {dateTime(a.ack_at)}{ackMins != null ? ` · ${duration(ackMins)} after detection` : ''}</Row>}
       {a.status === 'resolved' && (
         <Row label="Resolution and outcome">
-          <span className="chip bg-green-50 text-sev-ok ring-1 ring-green-200">Resolved</span>{' '}
+          <span className="chip bg-[#E9F6EC] text-sev-ok">Resolved</span>{' '}
           {a.closed_by && `by ${a.closed_by} `}{a.closed_at && `at ${dateTime(a.closed_at)}`}{closeMins != null && ` · ${duration(closeMins)} after detection`}.
           <span className="block">Recorded outcome: {a.outcome_note || 'No outcome recorded.'}</span>
           <span className="block">Follow-up: none recorded.</span>
@@ -69,7 +69,7 @@ function AlertReport({ a, onAct, busy }) {
         <Row label="Feedback">Marked not useful{a.closed_by ? ` by ${a.closed_by}` : ''}{a.closed_at ? ` at ${dateTime(a.closed_at)}` : ''}. Reason: {a.outcome_note || 'none given'}.</Row>
       )}
       {open && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-ink-line pt-4">
+        <div className="flex flex-wrap items-center gap-2 border-t border-ink-line pt-3">
           {a.status === 'open' && (
             <button className="btn btn-primary" disabled={busy} aria-disabled={busy} onClick={() => onAct(a, 'acknowledge')}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}I'm on it
@@ -100,8 +100,8 @@ function PatientData({ group, tab }) {
   return (
     <div className="space-y-4">
       {!full && (
-        <div className="rounded-xl border border-ink-line bg-white p-4 sm:p-5">
-          <h4 className="mb-3 font-display text-base font-semibold">Clinical readings</h4>
+        <div className="rounded-lg border border-ink-line bg-white p-4">
+          <h4 className="mb-2 text-[14px] font-semibold">Clinical readings</h4>
           {vitalsAlert && data.vitals.length > 1 && <div className="mb-4"><VitalsChart vitals={data.vitals} /></div>}
           <LabTable labs={data.labs} />
         </div>
@@ -110,7 +110,7 @@ function PatientData({ group, tab }) {
         <button className="btn btn-line" onClick={() => setFull((v) => !v)} aria-expanded={full}>
           <FileText className="h-4 w-4" aria-hidden />{full ? 'Hide full patient report' : 'Show full patient report'}
         </button>
-        <Link to={`/patients/${group.patientId}`} state={{ from: '/alerts' }} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline">
+        <Link to={`/patients/${group.patientId}`} state={{ from: '/alerts' }} className="inline-flex items-center gap-1 text-[13px] text-brand-600 hover:underline">
           Open full patient record<ExternalLink className="h-3.5 w-3.5" aria-hidden />
         </Link>
       </div>
@@ -129,36 +129,34 @@ function AlertCard({ group, tab, startOpen, onAct, busyId }) {
   const Icon = CAT_ICON[top.category] || ShieldAlert;
   const where = [top.department, top.bed ? `${top.ward}, bed ${top.bed}` : null].filter(Boolean).join(' · ');
   return (
-    <li ref={ref} className={`card overflow-hidden border-l-[5px] ${SEV[group.severity]?.border}`}>
-      <div className="flex flex-wrap items-start gap-4 p-5">
-        {group.patientId
-          ? <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-100 font-display text-sm font-semibold text-brand-700" aria-hidden>{initials(top.patient_name)}</span>
-          : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-ink-soft" aria-hidden><Icon className="h-5 w-5" /></span>}
+    <li ref={ref}>
+      <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 sm:px-5">
+        <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${SEV[group.severity]?.dot}`} aria-hidden />
         <div className="min-w-0 flex-1">
           {group.patientId ? (
             <>
               <div className="flex flex-wrap items-baseline gap-x-3">
-                <span className="font-display text-lg font-semibold">{top.patient_name}</span>
-                <span className="text-[13px] text-ink-soft">{top.uhid} · {top.age} yrs, {top.gender === 'F' ? 'female' : 'male'}</span>
+                <span className="text-[14px] font-semibold">{top.patient_name}</span>
+                <span className="text-[12.5px] text-ink-soft">{top.uhid} · {top.age} yrs, {top.gender === 'F' ? 'female' : 'male'}</span>
               </div>
-              <div className="mt-0.5 text-[13px] text-ink-soft">{[where, top.doctor_name && `Doctor: ${top.doctor_name}`].filter(Boolean).join(' · ') || 'Not admitted now'}</div>
+              <div className="mt-0.5 text-[12.5px] text-ink-soft">{[where, top.doctor_name && `Doctor: ${top.doctor_name}`].filter(Boolean).join(' · ') || 'Not admitted now'}</div>
             </>
-          ) : <div className="text-[13px] font-semibold text-ink-soft">{CATEGORY[top.category]} incident</div>}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          ) : <div className="flex items-center gap-1.5 text-[14px] font-semibold"><Icon className="h-4 w-4 text-ink-soft" strokeWidth={1.8} aria-hidden />{CATEGORY[top.category]} incident</div>}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <SevTag severity={top.severity} /><StatusTag status={top.status} />
             {group.alerts.length > 1 && <span className="chip bg-brand-100 text-brand-700">{group.alerts.length} alerts</span>}
-            <span className="text-[13px] text-ink-soft">{tab === 'resolved' && top.closed_at ? `Resolved ${ago(top.closed_at)}${top.closed_by ? ` by ${top.closed_by}` : ''}` : ago(top.created_at)}</span>
+            <span className="text-[12px] text-ink-soft">{tab === 'resolved' && top.closed_at ? `Resolved ${ago(top.closed_at)}${top.closed_by ? ` by ${top.closed_by}` : ''}` : ago(top.created_at)}</span>
           </div>
-          <p className="mt-1.5 text-[16px] font-semibold leading-snug">{top.title}</p>
-          {!open && top.why && <p className="mt-0.5 text-sm text-ink-soft">{top.why}</p>}
-          {top.escalated && top.status === 'open' && <p className="mt-1 text-[13px] font-medium text-sev-critical">Moved up: nobody responded in time</p>}
+          <p className="mt-1.5 text-[13.5px] font-medium leading-snug">{top.title}</p>
+          {!open && top.why && <p className="mt-0.5 text-[13px] text-ink-soft">{top.why}</p>}
+          {top.escalated && top.status === 'open' && <p className="mt-1 text-[12.5px] text-sev-critical">Moved up: nobody responded in time</p>}
         </div>
-        <button className={`btn ${report && !open ? 'btn-primary' : 'btn-line'} shrink-0`} onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <button className="btn btn-line shrink-0" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {label}<ChevronDown className={`h-4 w-4 transition ${open ? 'rotate-180' : ''}`} aria-hidden />
         </button>
       </div>
       {open && (
-        <div className="space-y-4 border-t border-ink-line bg-brand-50/60 p-4 sm:p-5">
+        <div className="space-y-3 border-t border-ink-line bg-surface-hover px-4 py-4 sm:px-5">
           {group.alerts.map((a) => <AlertReport key={a.id} a={a} onAct={onAct} busy={busyId === a.id} />)}
           {group.patientId && <PatientData group={group} tab={tab} />}
         </div>
@@ -239,32 +237,32 @@ export default function Alerts() {
   const sevCount = (s) => data?.counts.find((x) => x.severity === s)?.n ?? 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight">AI alerts</h1>
-          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-[15px] text-ink-soft">
-            <span className={`inline-flex items-center gap-1.5 ${connected ? 'text-sev-ok' : 'text-sev-high'}`}><span className={`h-2 w-2 rounded-full ${connected ? 'bg-sev-ok' : 'bg-sev-highDot'}`} aria-hidden />{connected ? 'Monitoring live' : 'Reconnecting…'}</span>
+          <h1 className="text-[24px] font-semibold leading-tight">AI alerts</h1>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[13.5px] text-ink-soft">
+            <span className={`inline-flex items-center gap-1.5 ${connected ? 'text-ink' : 'text-sev-high'}`}><span className={`h-[7px] w-[7px] rounded-full ${connected ? 'bg-sev-ok' : 'bg-sev-highDot'}`} aria-hidden />{connected ? 'Live' : 'Reconnecting…'}</span>
             {data && <span>Updated {time(data.updated)}</span>}
             <span>Most urgent first. Each alert says what happened, why it matters and what to do.</span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2" aria-label="Open alerts by severity">
+        <div className="seg" aria-label="Open alerts by severity">
           {['critical', 'high', 'medium'].map((s) => (
             <button key={s} onClick={() => setFilter({ severity: f.severity === s ? '' : s })} aria-pressed={f.severity === s}
-              className={`flex items-center gap-2 rounded-xl border bg-white px-3.5 py-2 text-sm font-semibold ${f.severity === s ? 'border-brand-600 ring-2 ring-brand-600/20' : 'border-ink-line hover:border-brand-600'}`}>
-              <SevTag severity={s} /><span className="num text-base">{sevCount(s)}</span><span className="sr-only">open</span>
+              >
+              <span className={`h-[7px] w-[7px] rounded-full ${SEV[s].dot}`} aria-hidden />{SEV[s].label}<span className="num text-ink-soft">{sevCount(s)}</span><span className="sr-only">open</span>
             </button>
           ))}
         </div>
       </div>
 
-      <div className="card p-4 sm:p-5">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Alert status">
+      <div className="card p-3.5 sm:p-4">
+        <div className="seg" role="tablist" aria-label="Alert status">
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => switchTab(k)}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${tab === k ? 'bg-brand-900 text-white' : 'text-ink-soft hover:bg-brand-50'}`}>
-              {l}<span className={`num rounded-full px-2 py-0.5 text-xs ${tab === k ? 'bg-white/20' : 'bg-brand-100 text-brand-700'}`}>{tabCount(k)}</span>
+              className="">
+              {l}<span className="num text-[12px] text-ink-soft">{tabCount(k)}</span>
             </button>
           ))}
         </div>
@@ -291,16 +289,16 @@ export default function Alerts() {
             </select>
           </div>
         </div>
-        {filtered && <button className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700" onClick={clear}><X className="h-4 w-4" aria-hidden />Clear filters</button>}
+        {filtered && <button className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-brand-600" onClick={clear}><X className="h-4 w-4" aria-hidden />Clear filters</button>}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           {err && !data ? <ErrorState message={err} onRetry={() => load()} />
             : !data ? <Loading rows={4} />
             : groups.length === 0 ? <div className="card"><Empty>{filtered ? 'No alerts match these filters.' : 'Nothing here right now.'}</Empty></div>
             : (
-              <ul className="space-y-4">
+              <ul className="card divide-y divide-ink-line overflow-hidden">
                 {groups.map((g) => (
                   <AlertCard key={`${tab}-${g.key}`} group={g} tab={tab} onAct={act} busyId={busyId}
                     startOpen={focusId ? g.alerts.some((a) => a.id === focusId) : false} />
@@ -311,16 +309,16 @@ export default function Alerts() {
         </div>
 
         <aside className="card card-pad h-fit">
-          <h2 className="h-section flex items-center gap-2"><BarChart3 className="h-5 w-5 text-brand-600" aria-hidden />AI Alert Effectiveness</h2>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft">Last 30 days: how often staff acted on each kind of alert, and how fast. This measures usefulness to staff, not diagnostic accuracy.</p>
-          <ul className="mt-5 space-y-4">
+          <h2 className="h-section">AI Alert Effectiveness</h2>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">Last 30 days: how often staff acted on each kind of alert, and how fast. This measures usefulness to staff, not diagnostic accuracy.</p>
+          <ul className="mt-4 space-y-3.5">
             {learning?.rules.map((r) => {
               const useful = r.total ? Math.round((r.acted / r.total) * 100) : 0;
               return (
                 <li key={r.rule}>
-                  <div className="flex justify-between gap-2 text-sm"><span className="font-medium">{RULES[r.rule] || r.rule}</span><span className="num font-semibold">{useful}%</span></div>
-                  <div className="mt-1.5 h-2 rounded-full bg-brand-100" role="img" aria-label={`${useful}% acted on`}><div className="h-2 rounded-full bg-brand-600" style={{ width: `${useful}%` }} /></div>
-                  <div className="mt-1 text-xs text-ink-soft">Acted on {r.acted} of {r.total} · usually within {r.median_response_min ?? '—'} min</div>
+                  <div className="flex justify-between gap-2 text-[13px]"><span>{RULES[r.rule] || r.rule}</span><span className="num font-medium">{useful}%</span></div>
+                  <div className="mt-1 h-1.5 rounded-full bg-surface-sel" role="img" aria-label={`${useful}% acted on`}><div className="h-1.5 rounded-full bg-brand-600" style={{ width: `${useful}%` }} /></div>
+                  <div className="mt-1 text-[11.5px] text-ink-soft">Acted on {r.acted} of {r.total} · usually within {r.median_response_min ?? '—'} min</div>
                 </li>
               );
             })}

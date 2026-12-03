@@ -7,15 +7,15 @@ import { KpiCard, Loading, ErrorState, Empty, Section } from '../components/Bits
 import { dateTime, time, fmtNum } from '../util.js';
 
 const LEVEL = {
-  critical: ['Critical', 'bg-red-50 text-sev-critical ring-1 ring-red-200'],
-  restricted: ['Restricted', 'bg-amber-50 text-sev-high ring-1 ring-amber-200'],
-  general: ['General', 'bg-blue-50 text-brand-700 ring-1 ring-blue-200'],
+  critical: ['Critical', 'bg-[#FDECEE] text-sev-critical'],
+  restricted: ['Restricted', 'bg-[#FFF3E0] text-sev-high'],
+  general: ['General', 'bg-brand-100 text-brand-700'],
 };
 const RESULT = {
-  granted: ['Granted', 'bg-green-50 text-sev-ok ring-1 ring-green-200'],
-  denied: ['Denied', 'bg-red-50 text-sev-critical ring-1 ring-red-200'],
-  held_open: ['Held open', 'bg-amber-50 text-sev-high ring-1 ring-amber-200'],
-  forced: ['Forced open', 'bg-red-50 text-sev-critical ring-1 ring-red-200'],
+  granted: ['Granted', 'bg-[#E9F6EC] text-sev-ok'],
+  denied: ['Denied', 'bg-[#FDECEE] text-sev-critical'],
+  held_open: ['Held open', 'bg-[#FFF3E0] text-sev-high'],
+  forced: ['Forced open', 'bg-[#FDECEE] text-sev-critical'],
 };
 const ROLE = { doctor: 'Doctors', nurse: 'Nurses', technician: 'Technicians', pharmacist: 'Pharmacists', admin_staff: 'IT and admin staff', security: 'Security', support: 'Support staff' };
 const ROLE_FILTER = [['', 'All roles'], ['doctor', 'Doctor'], ['nurse', 'Nurse'], ['technician', 'Technician'], ['pharmacist', 'Pharmacist'], ['support', 'Support staff'], ['security', 'Security'], ['admin_staff', 'Administrative staff']];
@@ -32,8 +32,8 @@ function ZoneDetail({ id }) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div>
-        <div className="text-xs font-semibold text-ink-soft">Who may enter</div>
-        <p className="mt-1 text-[15px]">{d.zone.roles.map((r) => ROLE[r] || r).join(', ')}</p>
+        <div className="text-[12px] text-ink-soft">Who may enter</div>
+        <p className="mt-1 text-[13px]">{d.zone.roles.map((r) => ROLE[r] || r).join(', ')}</p>
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
           <div className="rounded-lg bg-white p-2"><div className="num text-lg font-semibold text-sev-ok">{d.today.granted}</div><div className="text-xs text-ink-soft">Entries today</div></div>
           <div className="rounded-lg bg-white p-2"><div className="num text-lg font-semibold text-sev-critical">{d.today.denied}</div><div className="text-xs text-ink-soft">Denied</div></div>
@@ -41,13 +41,13 @@ function ZoneDetail({ id }) {
         </div>
       </div>
       <div>
-        <div className="text-xs font-semibold text-ink-soft">Recent exceptions</div>
+        <div className="text-[12px] text-ink-soft">Recent exceptions</div>
         {d.exceptions.length === 0 ? <p className="mt-1 text-sm text-ink-soft">None recorded.</p> : (
           <ul className="mt-1 space-y-1.5 text-sm">{d.exceptions.map((e, i) => <li key={i}><Pill map={RESULT} k={e.result} /> {dateTime(e.at)} · {e.staff || 'unknown card'}{e.role ? ` (${e.role})` : ''}</li>)}</ul>
         )}
       </div>
       <div>
-        <div className="text-xs font-semibold text-ink-soft">Recent door activity</div>
+        <div className="text-[12px] text-ink-soft">Recent door activity</div>
         <ul className="mt-1 space-y-1 text-sm">{d.recent.map((e, i) => <li key={i} className="flex gap-2"><span className="num text-ink-soft">{time(e.at)}</span><span className={e.result === 'granted' ? '' : 'font-semibold text-sev-critical'}>{RESULT[e.result]?.[0]}</span><span className="truncate text-ink-soft">{e.staff || 'unknown card'}</span></li>)}</ul>
       </div>
     </div>
@@ -81,12 +81,12 @@ function Zones({ zones, buildings }) {
             {rows.map((z) => (
               <Fragment key={z.id}>
                 <tr className="hover:bg-brand-50">
-                  <td className="px-4 py-3 font-semibold">{z.name}</td>
+                  <td className="px-4 py-2.5 font-medium">{z.name}</td>
                   <td className="px-4 py-3 text-ink-soft">{z.building}</td>
                   <td className="px-4 py-3"><Pill map={LEVEL} k={z.level} /></td>
                   <td className="px-4 py-3 text-ink-soft">{z.roles.map((r) => ROLE[r] || r).join(', ')}</td>
                   <td className="num px-4 py-3 text-right">{fmtNum(z.granted)}</td>
-                  <td className={`num px-4 py-3 text-right ${z.exceptions ? 'font-semibold text-sev-critical' : 'text-ink-faint'}`}>{z.exceptions ? <span className="rounded-md bg-red-50 px-2 py-0.5">{z.exceptions}</span> : 0}</td>
+                  <td className={`num px-4 py-3 text-right ${z.exceptions ? 'font-semibold text-sev-critical' : 'text-ink-faint'}`}>{z.exceptions ? <span>{z.exceptions}</span> : 0}</td>
                   <td className="px-4 py-3 text-right">
                     <button className="btn btn-ghost px-2.5 py-1.5" onClick={() => setOpen((o) => ({ ...o, [z.id]: !o[z.id] }))} aria-expanded={!!open[z.id]} aria-label={`${open[z.id] ? 'Hide' : 'Show'} details for ${z.name}`}>
                       <ChevronDown className={`h-4 w-4 transition ${open[z.id] ? 'rotate-180' : ''}`} />
@@ -109,24 +109,24 @@ function ExceptionCard({ e }) {
   const isDenied = e.result === 'denied' || e.result === 'forced';
   const what = e.result === 'denied' ? 'Entry refused: the card holder is not allowed in this zone.' : e.result === 'held_open' ? 'The door was held open for over 60 seconds.' : 'The door was opened without a valid card.';
   return (
-    <li className={`rounded-xl border border-l-[5px] border-ink-line bg-white ${isDenied ? 'border-l-sev-critical' : 'border-l-sev-highDot'}`}>
-      <div className="flex flex-wrap items-start gap-4 p-4">
-        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${isDenied ? 'bg-red-50 text-sev-critical' : 'bg-amber-50 text-sev-high'}`} aria-hidden>{isDenied ? <Ban className="h-5 w-5" /> : <DoorOpen className="h-5 w-5" />}</span>
+    <li>
+      <div className="flex flex-wrap items-start gap-3 px-4 py-3">
+        <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${isDenied ? 'bg-sev-critical' : 'bg-sev-highDot'}`} aria-hidden />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2"><Pill map={RESULT} k={e.result} /><span className="text-[13px] text-ink-soft">{dateTime(e.at)}</span><span className="chip bg-slate-50 text-ink-soft ring-1 ring-slate-200">Logged</span></div>
-          <p className="mt-1 font-semibold">{e.zone}</p>
-          <p className="text-sm text-ink-soft">{e.staff ? `${e.staff}${e.designation ? `, ${e.designation}` : ''}${e.role ? ` · ${e.role}` : ''}` : 'Unknown card'}{e.reason ? ` · ${e.reason}` : ''}</p>
+          <div className="flex flex-wrap items-center gap-2"><Pill map={RESULT} k={e.result} /><span className="text-[13px] text-ink-soft">{dateTime(e.at)}</span></div>
+          <p className="mt-1 text-[13.5px] font-medium">{e.zone}</p>
+          <p className="text-[12.5px] text-ink-soft">{e.staff ? `${e.staff}${e.designation ? `, ${e.designation}` : ''}${e.role ? ` · ${e.role}` : ''}` : 'Unknown card'}{e.reason ? ` · ${e.reason}` : ''}</p>
         </div>
         <button className="btn btn-line shrink-0" onClick={() => setOpen((v) => !v)} aria-expanded={open}>{open ? 'Hide details' : 'Show details'}<ChevronDown className={`h-4 w-4 transition ${open ? 'rotate-180' : ''}`} aria-hidden /></button>
       </div>
       {open && (
-        <dl className="grid gap-3 border-t border-ink-line bg-brand-50/60 p-4 text-sm sm:grid-cols-2">
-          <div><dt className="text-xs font-semibold text-ink-soft">What happened</dt><dd className="mt-0.5">{what}</dd></div>
-          <div><dt className="text-xs font-semibold text-ink-soft">Where</dt><dd className="mt-0.5">{e.zone}, {e.building}</dd></div>
-          <div><dt className="text-xs font-semibold text-ink-soft">Who was involved</dt><dd className="mt-0.5">{e.staff ? `${e.staff}${e.role ? ` (${e.role})` : ''}` : 'Unknown card'}</dd></div>
-          <div><dt className="text-xs font-semibold text-ink-soft">Recorded reason</dt><dd className="mt-0.5">{e.reason || 'None recorded'}</dd></div>
-          <div><dt className="text-xs font-semibold text-ink-soft">Policy for this zone</dt><dd className="mt-0.5">Only {e.zone_roles.map((r) => (ROLE[r] || r).toLowerCase()).join(', ')} may enter ({e.level} zone).</dd></div>
-          <div><dt className="text-xs font-semibold text-ink-soft">Security response</dt><dd className="mt-0.5">No security response has been recorded for this event.</dd></div>
+        <dl className="grid gap-3 border-t border-ink-line bg-surface-hover px-4 py-3 text-[13px] sm:grid-cols-2">
+          <div><dt className="text-[12px] text-ink-soft">What happened</dt><dd className="mt-0.5">{what}</dd></div>
+          <div><dt className="text-[12px] text-ink-soft">Where</dt><dd className="mt-0.5">{e.zone}, {e.building}</dd></div>
+          <div><dt className="text-[12px] text-ink-soft">Who was involved</dt><dd className="mt-0.5">{e.staff ? `${e.staff}${e.role ? ` (${e.role})` : ''}` : 'Unknown card'}</dd></div>
+          <div><dt className="text-[12px] text-ink-soft">Recorded reason</dt><dd className="mt-0.5">{e.reason || 'None recorded'}</dd></div>
+          <div><dt className="text-[12px] text-ink-soft">Policy for this zone</dt><dd className="mt-0.5">Only {e.zone_roles.map((r) => (ROLE[r] || r).toLowerCase()).join(', ')} may enter ({e.level} zone).</dd></div>
+          <div><dt className="text-[12px] text-ink-soft">Security response</dt><dd className="mt-0.5">No security response has been recorded for this event.</dd></div>
         </dl>
       )}
     </li>
@@ -187,28 +187,28 @@ export default function Access() {
   if (!d) return <Loading rows={4} />;
   const o = d.overview;
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight">Access & security</h1>
-        <p className="mt-1.5 text-[15px] text-ink-soft">Who may enter each area comes from their role. Every door event is recorded and watched by the AI. Permissions cannot be changed from this page.</p>
+        <h1 className="text-[24px] font-semibold leading-tight">Access & security</h1>
+        <p className="mt-1 max-w-3xl text-[13.5px] text-ink-soft">Who may enter each area comes from their role. Every door event is recorded and watched by the AI. Permissions cannot be changed from this page.</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2 min-[900px]:grid-cols-3 2xl:grid-cols-6">
-        <KpiCard icon={Building2} label="Monitored zones" value={o.zones} />
-        <KpiCard icon={ShieldAlert} tint="bg-red-100 text-red-700" label="Critical zones" value={o.critical} />
-        <KpiCard icon={Lock} tint="bg-amber-100 text-amber-800" label="Restricted zones" value={o.restricted} />
-        <KpiCard icon={LogIn} tint="bg-green-100 text-green-700" label="Entries today" value={fmtNum(o.entries_today)} />
-        <KpiCard icon={DoorOpen} tint="bg-orange-100 text-orange-700" label="Exceptions today" value={o.exceptions_today} tone={o.exceptions_today ? 'text-sev-critical' : ''} />
-        <KpiCard icon={Ban} tint="bg-rose-100 text-rose-700" label="Denied attempts today" value={o.denied_today} />
+      <div className="grid grid-cols-2 gap-3 min-[900px]:grid-cols-3 2xl:grid-cols-6">
+        <KpiCard label="Monitored zones" value={o.zones} />
+        <KpiCard label="Critical zones" value={o.critical} />
+        <KpiCard label="Restricted zones" value={o.restricted} />
+        <KpiCard label="Entries today" value={fmtNum(o.entries_today)} />
+        <KpiCard label="Exceptions today" value={o.exceptions_today} tone={o.exceptions_today ? 'text-sev-critical' : ''} />
+        <KpiCard label="Denied attempts today" value={o.denied_today} />
       </div>
 
       <Zones zones={d.zones} buildings={d.buildings} />
 
-      <Section title="Security exceptions" icon={ShieldCheck} action={JSON.stringify(exF) !== JSON.stringify(BLANK) && <button className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700" onClick={() => setExF(BLANK)}><X className="h-4 w-4" aria-hidden />Clear filters</button>}>
+      <Section title="Security exceptions" icon={ShieldCheck} action={JSON.stringify(exF) !== JSON.stringify(BLANK) && <button className="inline-flex items-center gap-1 text-[13px] text-brand-600" onClick={() => setExF(BLANK)}><X className="h-4 w-4" aria-hidden />Clear filters</button>}>
         <Filters value={exF} onChange={setExF} zones={d.zones} withRole types={[['', 'All exception types'], ['denied', 'Denied entry'], ['held_open', 'Door held open'], ['forced', 'Door forced']]} />
         {ex.err ? <ErrorState message={ex.err} onRetry={() => ex.load(false)} /> : !ex.items ? <Loading rows={3} /> : ex.items.length === 0 ? <Empty>No exceptions match these filters.</Empty> : (
           <>
-            <ul className="space-y-3">{ex.items.map((e) => <ExceptionCard key={e.id} e={e} />)}</ul>
+            <ul className="divide-y divide-ink-line rounded-card border border-ink-line">{ex.items.map((e) => <ExceptionCard key={e.id} e={e} />)}</ul>
             {ex.more && <button className="btn btn-line mt-4" onClick={() => ex.load(true)} disabled={ex.loadingMore}>{ex.loadingMore ? 'Loading…' : 'Load more'}</button>}
           </>
         )}
@@ -218,7 +218,7 @@ export default function Access() {
         <span className={`inline-flex items-center gap-1.5 text-sm font-medium ${connected ? 'text-sev-ok' : 'text-sev-high'}`}><span className={`h-2 w-2 rounded-full ${connected ? 'animate-pulse bg-sev-ok' : 'bg-sev-highDot'}`} aria-hidden />{connected ? 'Live' : 'Reconnecting…'}</span>
       }>
         <Filters value={evF} onChange={setEvF} zones={d.zones} types={[['', 'All event types'], ['granted', 'Granted'], ['denied', 'Denied'], ['held_open', 'Held open'], ['forced', 'Forced open']]} />
-        {fresh > 0 && <button onClick={showFresh} className="mb-3 w-full rounded-lg bg-brand-100 py-2 text-sm font-semibold text-brand-700">{fresh} new door {fresh === 1 ? 'event' : 'events'} · show</button>}
+        {fresh > 0 && <button onClick={showFresh} className="mb-3 w-full rounded-lg bg-brand-100 py-2 text-[13px] text-brand-600">{fresh} new door {fresh === 1 ? 'event' : 'events'} · show</button>}
         {ev.err ? <ErrorState message={ev.err} onRetry={() => ev.load(false)} /> : !ev.items ? <Loading rows={3} /> : ev.items.length === 0 ? <Empty>No door events match these filters.</Empty> : (
           <>
             <div ref={evRef} className="overflow-x-auto rounded-xl border border-ink-line">

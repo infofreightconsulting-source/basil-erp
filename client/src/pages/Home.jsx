@@ -1,18 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Users, BedDouble, Stethoscope, IndianRupee, X, Compass, Check, Loader2, ArrowRight } from 'lucide-react';
+import { X, Check, Loader2, ChevronRight } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAutoRefresh, alertsChanged } from '../components/live.js';
 import { useTour } from '../components/Tour.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { SevTag, KpiCard, Loading, ErrorState } from '../components/Bits.jsx';
-import { crore, fmtNum, ago, time } from '../util.js';
+import { crore, fmtNum, ago, time, SEV } from '../util.js';
 
-const FACT_STYLE = [
-  [Users, 'bg-blue-100 text-blue-700'], [BedDouble, 'bg-sky-100 text-sky-700'],
-  [Stethoscope, 'bg-indigo-100 text-indigo-700'], [IndianRupee, 'bg-emerald-100 text-emerald-700'],
-];
 const BANNER_KEY = 'basil.tourBannerHidden';
 const bannerHidden = () => { try { return sessionStorage.getItem(BANNER_KEY) === '1'; } catch { return false; } };
 
@@ -23,35 +19,31 @@ const moduleFor = (a, modules) => {
   return `/alerts?focus=${a.id}`;
 };
 
-function NeedCard({ a, n, modules, onAck, pending }) {
+function NeedCard({ a, modules, onAck, pending }) {
   const nav = useNavigate();
   const acked = a.status === 'acknowledged';
   return (
-    <li className={`card card-pad flex gap-4 transition ${acked ? 'opacity-80' : ''}`}>
-      <span className="num grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-900 text-sm font-semibold text-white" aria-label={`Item ${n}`}>{n}</span>
+    <li className="flex gap-3 px-4 py-4 sm:px-5">
+      <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${SEV[a.severity]?.dot || 'bg-ink-faint'}`} aria-hidden />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-soft"><SevTag severity={a.severity} /><span>{ago(a.created_at)}</span></div>
-        <h3 className="mt-1.5 font-display text-lg font-semibold leading-snug">{a.title}</h3>
-        {a.why && <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">{a.why}</p>}
-        {a.action && (
-          <div className="mt-3 rounded-xl bg-brand-100/70 px-4 py-3">
-            <div className="text-xs font-semibold text-brand-700">What to do</div>
-            <p className="mt-0.5 text-[15px] font-medium">{a.action}</p>
-          </div>
-        )}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <h3 className="text-[14.5px] font-semibold leading-snug">{a.title}</h3>
+          <span className="text-[12px] text-ink-soft">{SEV[a.severity]?.label} · {ago(a.created_at)}</span>
+        </div>
+        {a.why && <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">{a.why}</p>}
+        {a.action && <p className="mt-2 text-[13.5px]"><span className="text-ink-soft">Recommended: </span>{a.action}</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           {acked ? (
-            <button className="btn cursor-default bg-[#E6F6EC] text-[#1B7F4B]" disabled aria-disabled="true"><Check className="h-4 w-4" aria-hidden />Acknowledged</button>
+            <span className="inline-flex items-center gap-1 text-[13px] text-sev-ok"><Check className="h-4 w-4" aria-hidden />Acknowledged by {a.ack_by} at {time(a.ack_at)}. Not yet resolved.</span>
           ) : (
-            <button className="btn btn-primary hover:-translate-y-px" onClick={() => onAck(a)} disabled={pending} aria-disabled={pending}>
+            <button className="btn btn-primary" onClick={() => onAck(a)} disabled={pending} aria-disabled={pending}>
               {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Acknowledge
             </button>
           )}
           {a.patient_id
-            ? <button className="btn btn-line" onClick={() => nav(`/patients/${a.patient_id}`, { state: { from: '/home' } })}>View patient<ArrowRight className="h-4 w-4" aria-hidden /></button>
-            : <button className="btn btn-line" onClick={() => nav(moduleFor(a, modules))}>View details<ArrowRight className="h-4 w-4" aria-hidden /></button>}
+            ? <button className="btn btn-line" onClick={() => nav(`/patients/${a.patient_id}`, { state: { from: '/home' } })}>View patient</button>
+            : <button className="btn btn-line" onClick={() => nav(moduleFor(a, modules))}>View details</button>}
         </div>
-        {acked && a.ack_by && <p className="mt-2 text-[13px] text-sev-ok">Acknowledged by {a.ack_by} at {time(a.ack_at)}. Not yet resolved.</p>}
       </div>
     </li>
   );
@@ -96,42 +88,42 @@ export default function Home() {
   const stillOpen = needs.filter((x) => x.status === 'open').length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight sm:text-[32px]">{d.greeting}, {first}.</h1>
-        <p className="mt-1.5 text-[16px] text-ink-soft">
+        <h1 className="text-[24px] font-semibold leading-tight">{d.greeting}, {first}.</h1>
+        <p className="mt-1 text-[13.5px] text-ink-soft">
           {needs.length ? `Here is what matters most at ${d.hospital} right now.` : `Nothing needs you right now at ${d.hospital}.`}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2 min-[900px]:grid-cols-4">
-        {d.facts.map((f, i) => (
-          <KpiCard key={f.label} icon={FACT_STYLE[i][0]} tint={FACT_STYLE[i][1]} label={f.label} value={f.money ? crore(f.value) : fmtNum(f.value)} />
+      <div className="grid grid-cols-2 gap-3 min-[900px]:grid-cols-4">
+        {d.facts.map((f) => (
+          <KpiCard key={f.label} label={f.label} value={f.money ? crore(f.value) : fmtNum(f.value)} />
         ))}
       </div>
 
       {!tour.active && !hideBanner && (
-        <div className="relative flex flex-wrap items-center gap-4 overflow-hidden rounded-card bg-gradient-to-r from-[#0B1B3F] to-[#1D4ED8] px-6 py-5 text-white shadow-card">
-          <Compass className="h-8 w-8 shrink-0 text-brand-300" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <div className="font-display text-lg font-semibold">New to Basil? Take the 2-minute guided tour.</div>
-            <div className="text-sm text-brand-100">It walks you through each screen with one sentence at each stop.</div>
-          </div>
-          <button className="btn bg-white px-5 py-2.5 text-brand-900 hover:bg-brand-100" onClick={() => tour.start({ patientId: d.tourPatientId })}>Start the tour</button>
-          <button className="rounded-lg p-1.5 text-brand-100 hover:bg-white/10" aria-label="Hide the tour banner" onClick={dismissBanner}><X className="h-5 w-5" /></button>
+        <div className="card flex flex-wrap items-center gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1 text-[13.5px]"><span className="font-medium">New to Basil?</span> <span className="text-ink-soft">A two-minute tour shows each screen, one sentence at a time.</span></div>
+          <button className="btn btn-primary" onClick={() => tour.start({ patientId: d.tourPatientId })}>Start tour</button>
+          <button className="rounded-md p-1 text-ink-soft hover:bg-surface-hover" aria-label="Hide the tour banner" onClick={dismissBanner}><X className="h-4 w-4" /></button>
         </div>
       )}
 
       <section aria-labelledby="needs-title">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="needs-title" className="h-section">Needs your attention</h2>
-          {needs.length > 0 && <span className="text-sm text-ink-soft" aria-live="polite">{stillOpen} of {needs.length} still open</span>}
+        <div className="card overflow-hidden">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink-line px-4 py-3 sm:px-5">
+            <h2 id="needs-title" className="h-section">Needs your attention</h2>
+            {needs.length > 0 && <span className="text-[12.5px] text-ink-soft" aria-live="polite">{stillOpen} of {needs.length} still open</span>}
+          </div>
+          {needs.length === 0 ? <p className="px-5 py-8 text-center text-[13.5px] text-ink-soft">Nothing needs you right now.</p> : (
+            <ol className="divide-y divide-ink-line">
+              {needs.map((a) => <NeedCard key={a.id} a={a} modules={me.user.modules} onAck={ack} pending={pending === a.id} />)}
+            </ol>
+          )}
         </div>
-        <ol className="space-y-4">
-          {needs.map((a) => <NeedCard key={a.id} a={a} n={d.needs.findIndex((x) => x.id === a.id) + 1} modules={me.user.modules} onAck={ack} pending={pending === a.id} />)}
-        </ol>
         {d.openCount > stillOpen && me.user.modules.includes('alerts') && (
-          <Link to="/alerts" className="mt-4 inline-flex items-center gap-1.5 font-medium text-brand-700 hover:underline">The AI is tracking {d.openCount} open items in total. See them all<ArrowRight className="h-4 w-4" aria-hidden /></Link>
+          <Link to="/alerts" className="mt-3 inline-flex items-center gap-0.5 text-[13px] text-brand-600 hover:underline">{d.openCount} open alerts in total<ChevronRight className="h-4 w-4" aria-hidden /></Link>
         )}
       </section>
     </div>
