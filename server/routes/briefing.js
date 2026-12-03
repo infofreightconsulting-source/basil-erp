@@ -20,7 +20,7 @@ router.get('/', requireModule('briefing'), wrap(async (req, res) => {
     liveToday(),
     many(`SELECT a.title, a.severity, a.category FROM alerts a WHERE a.status='open'
            ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, a.created_at DESC LIMIT 3`),
-    one(`SELECT sum(claims_rejected)::float / NULLIF(sum(claims_submitted),0) AS rate FROM daily_stats WHERE day > current_date - 31`),
+    one(`SELECT sum(claims_rejected)::float / NULLIF(sum(claims_submitted),0) AS rate FROM daily_stats WHERE day > (now() AT TIME ZONE 'Asia/Kolkata')::date - 31`),
     one(`SELECT count(*)::int AS n FROM beds WHERE status='cleaning' AND status_since < now() - interval '60 minutes'`),
     one(`SELECT name FROM hospital`),
     many(`SELECT category, count(*)::int AS n FROM alerts WHERE status='open' GROUP BY category`),
@@ -43,7 +43,9 @@ router.get('/', requireModule('briefing'), wrap(async (req, res) => {
     `${y.admissions} admissions and ${y.discharges} discharges. Bed occupancy closed at ${y.occupancy_pct}%.`,
     `${y.surgeries} surgeries, with ${y.ot_delays} theatre ${y.ot_delays === 1 ? 'delay' : 'delays'}.`,
     `Revenue ${crore(y.revenue)}, ${updown(pct(y.revenue, avg.rev))}. Collections ${crore(y.collections)}.`,
-    `${y.claims_submitted} insurance claims submitted; ${y.claims_rejected} rejected (${yRej.toFixed(1)}%, against ${(rej30.rate * 100).toFixed(1)}% over 30 days).`,
+    y.claims_submitted == null
+      ? 'Insurance claims for that day were not recorded in Basil.'
+      : `${y.claims_submitted} insurance claims submitted; ${y.claims_rejected} rejected (${yRej.toFixed(1)}%, against ${(rej30.rate * 100).toFixed(1)}% over 30 days).`,
   ];
   const now = [
     `Right now: ${live.inpatients} inpatients, occupancy ${occNow}%, ${live.icu_occupied} of ${live.icu_total} ICU beds in use.`,

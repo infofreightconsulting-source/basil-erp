@@ -1,15 +1,17 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ResponsiveContainer, ComposedChart, Bar, BarChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend, LabelList } from 'recharts';
+import { ResponsiveContainer, ComposedChart, Bar, Cell, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
 import {
   BedDouble, HeartPulse, Stethoscope, Siren, Scissors, IndianRupee, Play, BellRing, Activity, FlaskConical, DoorOpen,
-  Sparkles, ArrowRight, Building2,
+  Sparkles, ArrowRight, Building2, RotateCw,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAutoRefresh, useLive } from '../components/live.js';
 import { SevTag, KpiCard, Loading, ErrorState, Section } from '../components/Bits.jsx';
 import { crore, fmtNum, pct, time, ago, CATEGORY } from '../util.js';
+import { useCommandCharts, prefersReducedMotion } from '../components/useCommandCharts.js';
+import DeptBars from '../components/DeptBars.jsx';
 
 const BED_LABEL = { occupied: 'Occupied', cleaning: 'Being cleaned', vacant: 'Free', blocked: 'Blocked' };
 const EVENT_ICON = { OP: Stethoscope, Laboratory: FlaskConical, Nursing: Activity, Emergency: Siren, Inpatient: BedDouble, Housekeeping: Sparkles, 'Operation theatre': Scissors, 'Access control': DoorOpen, 'AI monitor': BellRing };
@@ -17,6 +19,7 @@ const EVENT_STATUS = {
   'op.checkin': ['Checked in', 'text-brand-700'], 'lab.result': ['Resulted', 'text-brand-700'], 'vitals.recorded': ['Recorded', 'text-brand-700'],
   'er.arrival': ['Arrived', 'text-sev-high'], 'ip.discharge': ['Discharged', 'text-sev-ok'], 'ip.admit': ['Admitted', 'text-brand-700'],
   'bed.ready': ['Ready', 'text-sev-ok'], 'ot.started': ['Started', 'text-brand-700'], 'ot.completed': ['Completed', 'text-sev-ok'],
+  'op.called': ['Called in', 'text-brand-700'], 'op.completed': ['Completed', 'text-sev-ok'], 'day.closed': ['Day closed', 'text-ink-soft'],
   'door.granted': ['Granted', 'text-sev-ok'], 'door.denied': ['Denied', 'text-sev-critical'], 'door.held_open': ['Held open', 'text-sev-high'],
 };
 const statusOf = (e) => {
@@ -24,6 +27,49 @@ const statusOf = (e) => {
   if (e.type === 'lab.result' && /\((high|low)\)/.test(e.summary)) return ['Abnormal', 'text-sev-high'];
   return EVENT_STATUS[e.type] || (e.type.startsWith('alert.') ? ['Alert updated', 'text-brand-700'] : ['Recorded', 'text-ink-soft']);
 };
+
+const LIVE_STATE = {
+  live: ['Live', 'bg-sev-ok', 'text-sev-ok'],
+  reconnecting: ['Reconnecting', 'bg-sev-highDot', 'text-sev-high'],
+  paused: ['Paused', 'bg-slate-400', 'text-ink-soft'],
+  offline: ['Offline', 'bg-slate-400', 'text-ink-soft'],
+};
+// Shown on each graph. "Live" only when the live connection and the last fetch both worked.
+function LiveBadge({ status, updatedAt, onRefresh }) {
+  const [label, dot, text] = LIVE_STATE[status] || LIVE_STATE.offline;
+  return (
+    <span className="flex items-center gap-2 text-[12px]">
+      <span className={`inline-flex items-center gap-1.5 font-semibold ${text}`} role="status" aria-live="polite">
+        <span className={`h-2 w-2 rounded-full ${dot} ${status === 'live' ? 'motion-safe:animate-pulse' : ''}`} aria-hidden />{label}
+      </span>
+      {updatedAt && <span className="text-ink-soft">Updated {updatedAt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })}</span>}
+      <button type="button" onClick={onRefresh} className="rounded-md p-1 text-ink-soft hover:bg-brand-50 hover:text-ink" aria-label="Refresh this graph now" title="Refresh now">
+        <RotateCw className="h-3.5 w-3.5" aria-hidden />
+      </button>
+    </span>
+  );
+}
+
+const lakhCr = (v) => `₹${(v / 1e7).toFixed(2)} crore`;
+function TrendTip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload;
+  return (
+    <div className="rounded-xl border border-ink-line bg-white p-3 text-[13px] shadow-pop">
+      <div className="font-semibold">{p.label}{p.today ? ' · today so far' : ''}</div>
+      <dl className="mt-1.5 grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 text-ink-soft">
+        <dt>Revenue billed</dt><dd className="num text-right font-semibold text-ink">{lakhCr(p.revenue)}</dd>
+        <dt />
+        <dd className="num text-right text-xs">₹{Number(p.revenue).toLocaleString('en-IN')}</dd>
+        <dt>Outpatient visits</dt><dd className="num text-right font-semibold text-ink">{fmtNum(p.op_visits)}</dd>
+      </dl>
+      {p.today && <div className="mt-1.5 text-xs text-ink-soft">Still counting: today ends at midnight IST.</div>}
+    </div>
+  );
+}
+const change = (now, then) => (then ? Math.round(((now - then) / then) * 100) : null);
+const signed = (n) => (n == null ? '' : `${n >= 0 ? '+' : '−'}${Math.abs(n)}%`);
+const shortDay = (iso) => new Date(`${iso}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' });
 
 function WardRow({ w, beds }) {
   const list = beds || [];
@@ -58,6 +104,9 @@ export default function Command() {
   const [buffer, setBuffer] = useState([]);
   const [updated, setUpdated] = useState(null);
   const feedRef = useRef(null);
+  const charts = useCommandCharts();
+  const reduced = useMemo(prefersReducedMotion, []);
+  const trend = useMemo(() => (charts.data?.trend || []).map((t) => ({ ...t, revenueCr: Math.round((t.revenue / 1e7) * 100) / 100 })), [charts.data]);
 
   const load = async () => {
     try {
@@ -82,10 +131,12 @@ export default function Command() {
 
   if (err && !d) return <ErrorState message={err} onRetry={load} />;
   if (!d) return <Loading rows={5} />;
-  const { live, yesterday: y } = d;
+  // KPI cards and graphs read the same snapshot, so they always agree.
+  const live = charts.data?.live || d.live;
+  const y = d.yesterday;
   const occ = pct(live.beds_occupied, live.beds_total);
-  const trend = d.trend.map((t) => ({ ...t, revenueCr: Math.round((t.revenue / 1e7) * 100) / 100 }));
-  const vs = (now, then) => (then ? `${now >= then ? '+' : '−'}${Math.abs(Math.round(((now - then) / then) * 100))}% vs 7-day average` : '');
+  const cmp = charts.data?.compare;
+  const badge = <LiveBadge status={charts.status} updatedAt={charts.updatedAt} onRefresh={charts.refresh} />;
 
   return (
     <div className="space-y-6">
@@ -171,36 +222,37 @@ export default function Command() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <Section title="Outpatients by department today" icon={Stethoscope}>
-          <div style={{ height: Math.max(260, d.deptOp.length * 34) }}>
-            <ResponsiveContainer>
-              <BarChart data={d.deptOp} layout="vertical" margin={{ top: 0, right: 40, left: 8, bottom: 16 }}>
-                <CartesianGrid stroke="#E5EDF9" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 12, fill: '#475C7A' }} tickLine={false} axisLine={false} label={{ value: 'Patients seen or waiting', position: 'insideBottom', offset: -8, fill: '#475C7A', fontSize: 12 }} />
-                <YAxis type="category" dataKey="name" width={170} tick={{ fontSize: 13, fill: '#0B1B3F' }} tickLine={false} axisLine={false} />
-                <Tooltip cursor={{ fill: '#EEF3FB' }} contentStyle={{ fontSize: 13, borderRadius: 10, borderColor: '#D5E2F5' }} formatter={(v) => [fmtNum(v), 'Outpatients']} />
-                <Bar dataKey="visits" fill="#2563EB" radius={[0, 6, 6, 0]} barSize={18}>
-                  <LabelList dataKey="visits" position="right" style={{ fontSize: 12, fill: '#0B1B3F', fontWeight: 600 }} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+        <Section title="Outpatients by department today" icon={Stethoscope} action={badge}>
+          {!charts.data ? (charts.error ? <ErrorState message={charts.error} onRetry={charts.refresh} /> : <Loading rows={4} />)
+            : <DeptBars departments={charts.data.departments} />}
         </Section>
-        <Section title="Last 30 days: revenue and outpatient visits" icon={IndianRupee} action={<span className="text-[13px] text-ink-soft">Yesterday {vs(y.revenue, d.avg7.revenue)}</span>}>
+        <Section title="Last 30 days: revenue and outpatient visits" icon={IndianRupee} action={badge}>
+          {cmp && (
+            <p className="-mt-1 mb-3 text-[13px] text-ink-soft">
+              Yesterday ({shortDay(cmp.yesterday.day)}): revenue {crore(cmp.yesterday.revenue)} <span className="font-semibold text-ink">{signed(change(cmp.yesterday.revenue, cmp.avg7.revenue))}</span>,
+              {' '}outpatients {fmtNum(cmp.yesterday.op_visits)} <span className="font-semibold text-ink">{signed(change(cmp.yesterday.op_visits, cmp.avg7.op_visits))}</span>
+              {' '}against the average of the {cmp.avg7.days} days before it ({shortDay(cmp.avg7.from_day)}–{shortDay(cmp.avg7.to_day)}).
+            </p>
+          )}
           <div className="h-80">
-            <ResponsiveContainer>
-              <ComposedChart data={trend} margin={{ top: 8, right: 8, left: 4, bottom: 16 }}>
-                <CartesianGrid stroke="#E5EDF9" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#475C7A' }} interval={4} tickLine={false} axisLine={false} label={{ value: 'Date', position: 'insideBottom', offset: -8, fill: '#475C7A', fontSize: 12 }} />
-                <YAxis yAxisId="r" tick={{ fontSize: 12, fill: '#475C7A' }} tickLine={false} axisLine={false} label={{ value: 'Revenue (₹ crore)', angle: -90, position: 'insideLeft', fill: '#475C7A', fontSize: 12, dy: 50 }} />
-                <YAxis yAxisId="o" orientation="right" tick={{ fontSize: 12, fill: '#475C7A' }} tickLine={false} axisLine={false} label={{ value: 'Outpatient visits', angle: 90, position: 'insideRight', fill: '#475C7A', fontSize: 12, dy: 45 }} />
-                <Tooltip formatter={(v, n) => (n === 'Revenue (₹ crore)' ? [`₹${v} crore`, 'Revenue'] : [fmtNum(v), n])} contentStyle={{ fontSize: 13, borderRadius: 10, borderColor: '#D5E2F5' }} />
-                <Legend verticalAlign="top" height={30} wrapperStyle={{ fontSize: 13 }} />
-                <Bar yAxisId="r" dataKey="revenueCr" name="Revenue (₹ crore)" fill="#93B4F5" radius={[4, 4, 0, 0]} />
-                <Line yAxisId="o" dataKey="op_visits" name="Outpatient visits" stroke="#0B1B3F" strokeWidth={2.4} dot={false} />
-              </ComposedChart>
-            </ResponsiveContainer>
+            {!charts.data ? (charts.error ? <ErrorState message={charts.error} onRetry={charts.refresh} /> : <Loading rows={4} />) : (
+              <ResponsiveContainer>
+                <ComposedChart data={trend} margin={{ top: 8, right: 8, left: 4, bottom: 16 }}>
+                  <CartesianGrid stroke="#E5EDF9" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#475C7A' }} interval={4} tickLine={false} axisLine={false} label={{ value: 'Date', position: 'insideBottom', offset: -8, fill: '#475C7A', fontSize: 12 }} />
+                  <YAxis yAxisId="r" domain={[0, 'auto']} tick={{ fontSize: 12, fill: '#475C7A' }} tickLine={false} axisLine={false} label={{ value: 'Revenue (₹ crore)', angle: -90, position: 'insideLeft', fill: '#475C7A', fontSize: 12, dy: 50 }} />
+                  <YAxis yAxisId="o" orientation="right" domain={[0, 'auto']} allowDecimals={false} tick={{ fontSize: 12, fill: '#475C7A' }} tickLine={false} axisLine={false} label={{ value: 'Outpatient visits', angle: 90, position: 'insideRight', fill: '#475C7A', fontSize: 12, dy: 45 }} />
+                  <Tooltip content={<TrendTip />} cursor={{ fill: '#EEF3FB' }} />
+                  <Legend verticalAlign="top" height={30} wrapperStyle={{ fontSize: 13 }} />
+                  <Bar yAxisId="r" dataKey="revenueCr" name="Revenue (₹ crore)" fill="#93B4F5" radius={[4, 4, 0, 0]} isAnimationActive={!reduced} animationDuration={450} animationEasing="ease-out">
+                    {trend.map((t) => <Cell key={t.day} fill="#93B4F5" stroke={t.today ? '#2563EB' : 'none'} strokeDasharray={t.today ? '4 3' : undefined} strokeWidth={t.today ? 1.5 : 0} />)}
+                  </Bar>
+                  <Line yAxisId="o" dataKey="op_visits" name="Outpatient visits" stroke="#0B1B3F" strokeWidth={2.4} dot={false} isAnimationActive={!reduced} animationDuration={450} animationEasing="ease-out" />
+                </ComposedChart>
+              </ResponsiveContainer>
+            )}
           </div>
+          <p className="mt-2 text-xs text-ink-soft">The last bar is today so far (dashed outline). It grows as bills are raised and visits are registered, and becomes a full day at midnight IST.</p>
         </Section>
       </div>
     </div>

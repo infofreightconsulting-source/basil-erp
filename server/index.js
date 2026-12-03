@@ -12,6 +12,7 @@ import { initRealtime, broadcast } from './realtime.js';
 import { seedIfEmpty, resetAndSeed } from './seed/run.js';
 import { startMonitor, startupScan, eventsToday } from './ai/monitor.js';
 import { startSimulator, stopSimulator } from './simulator.js';
+import { startDayRollover } from './stats.js';
 import commandRoutes from './routes/command.js';
 import briefingRoutes from './routes/briefing.js';
 import alertRoutes from './routes/alerts.js';
@@ -45,7 +46,7 @@ app.use('/api', (req, res, next) => (ready && !resetting) || req.path === '/meta
 
 app.post('/api/auth/login', wrap(login));
 // Public: whether this is the demo environment (demo sign-in cards are shown only there).
-app.get('/api/meta', (req, res) => res.json({ demo: process.env.DEMO_MODE !== 'off' }));
+app.get('/api/meta', (req, res) => res.json({ demo: config.demo }));
 app.use('/api', requireAuth);
 app.get('/api/me', wrap(async (req, res) => {
   const u = await one(`SELECT u.username, u.display_name AS name, u.title, u.role_code AS role, r.modules, r.name AS role_name
@@ -64,6 +65,7 @@ app.use('/api/audit', auditRouter);
 app.use('/api/users', users);
 app.use('/api/admin', adminRouter({
   onReset: async (by) => {
+    if (!config.demo) throw Object.assign(new Error('Demo reset is switched off outside the demo environment'), { status: 403 });
     resetting = true;
     stopSimulator();
     pauseNotifier();
@@ -91,6 +93,7 @@ if (fs.existsSync(dist)) {
 
 app.use((err, req, res, _next) => {
   console.error('[api]', req.method, req.path, err);
+  if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message });
   res.status(500).json({ error: 'Something went wrong. It has been logged.' });
 });
 
@@ -100,9 +103,9 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
 
 (async () => {
   await migrate();
-  const seeded = await seedIfEmpty();
+  const seeded = config.demo ? await seedIfEmpty() : false;
   if (seeded) console.log('[basil] synthetic hospital created');
-  else if (process.env.AUTO_REFRESH_STALE !== 'off') {
+  else if (config.demo && process.env.AUTO_REFRESH_STALE !== 'off') {
     // The demo is built around "today". If the server slept past midnight (free hosting), rebuild it for the new day.
     const meta = await one(`SELECT value FROM app_meta WHERE key='seeded_at'`);
     if (!meta || istDateStr(new Date(meta.value)) !== istDateStr()) {
@@ -114,6 +117,7 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
   startMonitor();
   await startupScan();
   startNotifier();
+  startDayRollover();
   ready = true;
   if (config.simulatorEnabled) startSimulator(config.simulatorTickMs);
   console.log('[basil] ready');

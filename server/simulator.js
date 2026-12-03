@@ -231,18 +231,27 @@ async function doorEvent() {
 
 // ---------- Progression of things already in motion ----------
 async function progress() {
-  await many(`UPDATE op_visits SET status='in_consult' WHERE id IN (
-      SELECT id FROM op_visits WHERE status='waiting' AND visit_at < now() - interval '22 minutes' LIMIT 6) RETURNING id`);
+  const called = await many(`UPDATE op_visits SET status='in_consult' WHERE id IN (
+      SELECT id FROM op_visits WHERE status='waiting' AND visit_at < now() - interval '22 minutes' LIMIT 6) RETURNING id, department_id`);
+  if (called.length) {
+    await emitEvent({ type: 'op.called', module: 'OP', summary: `${called.length} outpatient${called.length === 1 ? '' : 's'} called in for consultation`,
+      payload: { visitIds: called.map((v) => v.id), departments: [...new Set(called.map((v) => v.department_id))] } });
+  }
   const done = await many(`UPDATE op_visits SET status='done' WHERE id IN (
       SELECT id FROM op_visits WHERE status='in_consult' AND visit_at < now() - interval '40 minutes' LIMIT 6)
       RETURNING id, patient_id, department_id, fee`);
   for (const v of done) {
+    let total = v.fee;
     await q(`INSERT INTO bills (bill_no, patient_id, category, department_id, amount, paid, payer, created_at) VALUES ($1,$2,'op',$3,$4,$4,'cash',now())`, [bill('OPB'), v.patient_id, v.department_id, v.fee]);
     if (r.chance(0.45)) {
       const amt = r.int(3, 28) * 100;
+      total += amt;
       await q(`INSERT INTO bills (bill_no, patient_id, category, department_id, amount, paid, payer, created_at)
                VALUES ($1,$2,'pharmacy',(SELECT id FROM departments WHERE code='PHAR'),$3,$3,'cash',now())`, [bill('PHB'), v.patient_id, amt]);
     }
+    const who = await one(`SELECT p.name, d.name AS dept FROM patients p, departments d WHERE p.id=$1 AND d.id=$2`, [v.patient_id, v.department_id]);
+    await emitEvent({ type: 'op.completed', module: 'OP', summary: `${who.name}: ${who.dept} consultation completed — billed ${money(total)}`,
+      entity: 'op_visit', entityId: v.id, patientId: v.patient_id, payload: { amount: total, departmentId: v.department_id } });
   }
 
   // ER: doctors see waiting patients (red first) — but not always instantly, which is what the AI watches for.

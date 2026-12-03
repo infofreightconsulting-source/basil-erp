@@ -37,7 +37,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   })();
   if (method === 'GET') {
     inflight.set(path, p);
-    p.finally(() => inflight.delete(path));
+    p.finally(() => inflight.delete(path)).catch(() => {}); // the caller handles the error; this copy must not surface as unhandled
   }
   return p;
 }

@@ -413,6 +413,22 @@ export async function generate(client, opts = {}) {
   log(`[seed] patients ${patients.length}, bills ${bills.length}`);
 
   // ---------- 180 days of daily statistics ----------
+  // For the detailed days, revenue and per-department figures are totals of the records generated above,
+  // so the graphs agree with the bills and visits underneath them (and with how the live system closes a day).
+  const recBills = {};
+  for (const b of bills) {
+    const k = istDateStr(b[8]);
+    const t = (recBills[k] ||= { amount: 0, paid: 0, dept: {} });
+    t.amount += b[5]; t.paid += b[6];
+    if (b[4]) t.dept[b[4]] = (t.dept[b[4]] || 0) + b[5];
+  }
+  const recVisits = {};
+  for (const v of visits) {
+    if (v[5] === 'no_show') continue;
+    const k = istDateStr(v[3]);
+    const t = (recVisits[k] ||= {});
+    t[v[1]] = (t[v[1]] || 0) + 1;
+  }
   const daily = [];
   const deptDaily = [];
   const opdTotal = opdDepts.reduce((s, d) => s + d.daily, 0);
@@ -424,7 +440,10 @@ export async function generate(client, opts = {}) {
     const op = c && off >= -DETAIL_DAYS ? c.op : Math.round(opdTotal * WEEKDAY_FACTOR[dow] * trend * monsoon * r.float(0.95, 1.05));
     const occ = round(Math.min(97, r.normal(89.5, 2.2) + (monsoon > 1 ? 2.5 : 0)), 1);
     const occBeds = (occ / 100) * 530;
-    const revenue = Math.round(occBeds * r.float(50000, 56000) + op * r.float(2450, 2750));
+    const modelled = Math.round(occBeds * r.float(50000, 56000) + op * r.float(2450, 2750));
+    const dayKey = istDateStr(istAt(off, 12, 0, now));
+    const rec = off >= -DETAIL_DAYS ? recBills[dayKey] : null;
+    const revenue = rec ? rec.amount : modelled;
     const claims = Math.round(r.normal(96, 9) * (dow === 0 ? 0.4 : 1));
     const rejRate = Math.max(0.04, 0.105 - (off + HISTORY_DAYS) * 0.00012 + r.normal(0, 0.012));
     daily.push([
@@ -433,13 +452,17 @@ export async function generate(client, opts = {}) {
       c && off >= -DETAIL_DAYS ? c.adm : Math.round(r.normal(126, 9) * (dow === 0 ? 0.7 : 1)),
       c && off >= -DETAIL_DAYS ? c.dis : Math.round(r.normal(124, 9) * (dow === 0 ? 0.7 : 1)),
       c && off >= -DETAIL_DAYS ? c.surg : (dow === 0 ? r.int(9, 14) : dow === 6 ? r.int(38, 48) : r.int(58, 72)),
-      occ, revenue, Math.round(revenue * r.float(0.86, 0.95)), claims, Math.round(claims * rejRate),
+      occ, revenue, rec ? (r.float(0, 1), rec.paid) : Math.round(revenue * r.float(0.86, 0.95)), claims, Math.round(claims * rejRate),
       c && c.opWait.length ? Math.round(c.opWait.reduce((s, x) => s + x, 0) / c.opWait.length) : Math.round(r.normal(36 - (off + HISTORY_DAYS) * 0.02, 3)),
       c && off >= -DETAIL_DAYS ? c.delays : r.int(2, 7),
     ]);
     for (const d of opdDepts) {
       const share = d.daily / opdTotal;
-      deptDaily.push([istDateStr(istAt(off, 12, 0, now)), d.id, Math.round(op * share * r.float(0.9, 1.1)), Math.round(revenue * share * r.float(0.8, 1.2))]);
+      const mOp = Math.round(op * share * r.float(0.9, 1.1));
+      const mRev = Math.round(revenue * share * r.float(0.8, 1.2));
+      deptDaily.push(rec
+        ? [dayKey, d.id, recVisits[dayKey]?.[d.id] || 0, rec.dept[d.id] || 0]
+        : [dayKey, d.id, mOp, mRev]);
     }
   }
   await bulkInsert(client, 'daily_stats', ['day', 'op_visits', 'er_visits', 'admissions', 'discharges', 'surgeries', 'occupancy_pct', 'revenue', 'collections', 'claims_submitted', 'claims_rejected', 'avg_op_wait_min', 'ot_delays'], daily);

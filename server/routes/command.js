@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { one, many } from '../db.js';
 import { requireModule, wrap } from '../auth.js';
+import { departmentsToday, trend30, comparison } from '../stats.js';
 
 export const TODAY = `(date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')`;
 const router = Router();
@@ -38,11 +39,9 @@ export async function liveToday() {
 }
 
 router.get('/overview', requireModule('command'), wrap(async (req, res) => {
-  const [live, yesterday, avg7, buildings, wards, deptOp, trend, events, alerts, hospital] = await Promise.all([
+  const [live, yesterday, buildings, wards, events, alerts, hospital] = await Promise.all([
     liveToday(),
-    one(`SELECT * FROM daily_stats ORDER BY day DESC LIMIT 1`),
-    one(`SELECT round(avg(op_visits))::int AS op_visits, round(avg(revenue))::bigint AS revenue, round(avg(occupancy_pct),1) AS occupancy_pct,
-                round(avg(er_visits))::int AS er_visits FROM (SELECT * FROM daily_stats ORDER BY day DESC LIMIT 7) t`),
+    one(`SELECT * FROM daily_stats WHERE day < (now() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY day DESC LIMIT 1`),
     many(`SELECT bl.id, bl.code, bl.name,
                  count(b.id)::int AS beds, count(b.id) FILTER (WHERE b.status='occupied')::int AS occupied,
                  count(b.id) FILTER (WHERE b.status='cleaning')::int AS cleaning, count(b.id) FILTER (WHERE b.status='vacant')::int AS vacant
@@ -52,16 +51,23 @@ router.get('/overview', requireModule('command'), wrap(async (req, res) => {
                  count(b.id) FILTER (WHERE b.status='cleaning')::int AS cleaning, count(b.id) FILTER (WHERE b.status='vacant')::int AS vacant,
                  count(b.id) FILTER (WHERE b.status='blocked')::int AS blocked
             FROM wards w JOIN beds b ON b.ward_id=w.id GROUP BY w.id ORDER BY w.building_id, w.floor, w.id`),
-    many(`SELECT d.name, count(v.id)::int AS visits, count(v.id) FILTER (WHERE v.status='waiting')::int AS waiting
-            FROM op_visits v JOIN departments d ON d.id=v.department_id
-           WHERE v.visit_at >= ${TODAY} AND v.status <> 'no_show' GROUP BY d.name ORDER BY visits DESC LIMIT 12`),
-    many(`SELECT to_char(day,'DD Mon') AS label, day, op_visits, revenue, occupancy_pct, er_visits FROM daily_stats WHERE day > current_date - 31 ORDER BY day`),
     many(`SELECT id, type, module, summary, building_id, created_at FROM events ORDER BY id DESC LIMIT 40`),
     many(`SELECT a.id, a.severity, a.category, a.title, a.why, a.created_at, a.escalated FROM alerts a WHERE a.status='open'
            ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, a.created_at DESC LIMIT 8`),
     one(`SELECT name, city, tagline, beds_total FROM hospital`),
   ]);
-  res.json({ hospital, live, yesterday, avg7, buildings, wards, deptOp, trend, events, alerts });
+  res.json({ hospital, live, yesterday, buildings, wards, events, alerts });
+}));
+
+// The two graphs and the KPI figures in one small, aggregated snapshot. Fetched after relevant live
+// events (batched on the client), so every new event costs one query of today's rows, never the history.
+// lastEventId lets the client ignore a snapshot older than one it already has.
+router.get('/charts', requireModule('command'), wrap(async (req, res) => {
+  // Read the newest event id first: every record behind an event is written before the event itself,
+  // so everything up to this id is guaranteed to be in the figures that follow.
+  const last = await one('SELECT COALESCE(max(id),0)::bigint AS id FROM events');
+  const [live, departments, trend, compare] = await Promise.all([liveToday(), departmentsToday(), trend30(), comparison()]);
+  res.json({ asOf: new Date().toISOString(), lastEventId: Number(last.id), live, departments, trend, compare });
 }));
 
 // Bed-level detail for hover/focus on the bed map. Patient names only for roles allowed to open patient records.
