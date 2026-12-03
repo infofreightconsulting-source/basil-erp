@@ -13,6 +13,20 @@ export const LAB_TESTS = {
   INR: { name: 'INR', unit: '', low: 0.8, high: 1.2, critLow: null, critHigh: 5, normal: [0.9, 1.15] },
 };
 
+// Plain-language names and risks, so alerts read clearly to non-specialists.
+export const LAB_PLAIN = {
+  HB: { name: 'haemoglobin (blood count)', high: 'Blood is unusually thick, which raises clot risk.', low: 'Severe anaemia: organs may not get enough oxygen; a transfusion may be needed.' },
+  WBC: { name: 'white cell count', high: 'Can signal a serious infection.', low: 'Very low immunity: high risk of infection.' },
+  PLT: { name: 'platelets (clotting cells)', high: 'Raises the risk of clots.', low: 'High risk of serious bleeding.' },
+  CREAT: { name: 'creatinine (kidney function)', high: 'The kidneys are failing to clear waste.', low: 'Kidney marker is unusually low.' },
+  NA: { name: 'sodium', high: 'Severe dehydration; can cause confusion and seizures.', low: 'Can cause confusion, seizures and brain swelling.' },
+  K: { name: 'potassium', high: 'Can cause a dangerous heart rhythm or cardiac arrest.', low: 'Can cause a dangerous heart rhythm and muscle weakness.' },
+  GLU: { name: 'blood sugar', high: 'Risk of a diabetic emergency (ketoacidosis).', low: 'Can cause fits and loss of consciousness.' },
+  TROP: { name: 'troponin (heart damage marker)', high: 'The heart muscle is being damaged — a heart attack is likely.', low: '' },
+  LACT: { name: 'lactate', high: 'Organs are short of oxygen — a sign of shock or severe sepsis.', low: '' },
+  INR: { name: 'INR (blood clotting time)', high: 'Blood is clotting too slowly: high risk of serious bleeding.', low: '' },
+};
+
 export function labFlag(code, value) {
   const t = LAB_TESTS[code];
   if (!t) return 'normal';

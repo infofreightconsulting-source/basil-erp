@@ -13,6 +13,8 @@ import PatientDetail from './pages/PatientDetail.jsx';
 import Access from './pages/Access.jsx';
 import Audit from './pages/Audit.jsx';
 import Users from './pages/Users.jsx';
+import Home from './pages/Home.jsx';
+import { TourProvider } from './components/Tour.jsx';
 
 function Guard({ module, children }) {
   const { me } = useAuth();
@@ -29,8 +31,10 @@ function App() {
     </Routes>
   );
   return (
+    <TourProvider>
     <Shell>
       <Routes>
+        <Route path="/home" element={<Guard module="home"><Home /></Guard>} />
         <Route path="/" element={<Navigate to={homeFor(me.user.modules)} replace />} />
         <Route path="/login" element={<Navigate to={homeFor(me.user.modules)} replace />} />
         <Route path="/command" element={<Guard module="command"><Command /></Guard>} />
@@ -45,6 +49,7 @@ function App() {
         <Route path="*" element={<Navigate to={homeFor(me.user.modules)} replace />} />
       </Routes>
     </Shell>
+    </TourProvider>
   );
 }
 

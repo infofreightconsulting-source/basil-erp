@@ -1,0 +1,41 @@
+import { Router } from 'express';
+import { one, many } from '../db.js';
+import { requireModule, wrap } from '../auth.js';
+import { visibility } from './alerts.js';
+import { liveToday } from './command.js';
+import { istParts } from '../lib/time.js';
+
+const router = Router();
+
+// "Start here": the few things that need this person now, in plain words.
+router.get('/', requireModule('home'), wrap(async (req, res) => {
+  const params = [];
+  const vis = visibility(req.user, params);
+  const [needs, live, hospital, firstPatient] = await Promise.all([
+    many(`SELECT a.id, a.severity, a.category, a.title, a.why, a.action, a.patient_id, a.created_at FROM alerts a
+           WHERE a.status='open' AND ${vis}
+           ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, a.created_at DESC LIMIT 3`, params),
+    liveToday(),
+    one('SELECT name FROM hospital'),
+    one(`SELECT a.patient_id FROM alerts a WHERE a.status='open' AND a.category='clinical' AND a.patient_id IS NOT NULL
+          ORDER BY CASE a.severity WHEN 'critical' THEN 0 ELSE 1 END, a.created_at DESC LIMIT 1`),
+  ]);
+  const vParams = [];
+  const openCount = await one(`SELECT count(*)::int AS n FROM alerts a WHERE a.status='open' AND ${visibility(req.user, vParams)}`, vParams);
+  const h = istParts().h;
+  res.json({
+    greeting: h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening',
+    hospital: hospital.name,
+    needs,
+    openCount: openCount.n,
+    tourPatientId: firstPatient?.patient_id || null,
+    facts: [
+      { label: 'Patients in the hospital', value: live.inpatients },
+      { label: 'Beds free right now', value: live.beds_vacant },
+      { label: 'Outpatients seen today', value: live.op_today },
+      { label: 'Billed today', value: live.billed_today, money: true },
+    ],
+  });
+}));
+
+export default router;

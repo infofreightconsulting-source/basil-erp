@@ -339,9 +339,9 @@ export async function generate(client, opts = {}) {
     const t = LAB_TESTS[code];
     labs.push([a.patient_id, a.id, code, t.name, value, t.unit, t.low, t.high, labFlag(code, value), at]);
   };
-  let criticalBudget = 3; // a few open critical results so the AI has something to show on first load
+  let criticalBudget = 2; // a few open critical results so the AI has something to show on first load
   let trendBudget = 5;
-  let deteriorationBudget = 4; // patients slowly getting worse — the AI should catch them, not drown staff
+  let deteriorationBudget = 2; // patients slowly getting worse — the AI should catch them, not drown staff
   for (const a of currentAdmissions) {
     const stayH = Math.max(2, (now - a.admitted_at) / 3600000);
     const draws = Math.min(5, 1 + Math.floor(stayH / 24));
@@ -349,6 +349,7 @@ export async function generate(client, opts = {}) {
     const septic = /sepsis|Septic|pneumonia|cholangitis|neutropenia/i.test(a.diagnosis);
     const renal = a.dcode === 'NEPH' || /kidney|CKD/i.test(a.diagnosis);
     const dengue = /Dengue/i.test(a.diagnosis);
+    const tropPeak = r.float(250, 900);
     const trend = a.forceTrend === 'CREAT' || (!renal && trendBudget > 0 && draws >= 3 && r.chance(0.08) ? (trendBudget--, true) : false);
     for (let k = 0; k < draws; k++) {
       const at = new Date(a.admitted_at.getTime() + hours(1 + (k * (stayH - 2)) / Math.max(1, draws - 1 || 1)));
@@ -362,7 +363,8 @@ export async function generate(client, opts = {}) {
       addLab(a, 'K', val('K', renal && r.chance(0.3) ? 'high' : 'normal'), at);
       addLab(a, 'GLU', val('GLU', r.chance(0.22) ? 'high' : 'normal'), at);
       if (a.forceTrend === 'TROP') addLab(a, 'TROP', round(r.float(70, 95) * (1 + k * 0.75), 0), at);
-      else if (cardiac) addLab(a, 'TROP', round(/NSTEMI|STEMI/.test(a.diagnosis) ? r.float(80, 900) : r.float(4, 30), 0), at);
+      // Treated heart attacks: troponin peaks early and then falls, which the AI should not flag.
+      else if (cardiac) addLab(a, 'TROP', round(/NSTEMI|STEMI/.test(a.diagnosis) ? tropPeak * Math.pow(0.7, k) : r.float(4, 30), 0), at);
       if (septic) addLab(a, 'LACT', val('LACT', r.chance(0.4) ? 'high' : 'normal'), at);
       if (a.dcode === 'GAST' || a.dcode === 'HPB') addLab(a, 'INR', val('INR', r.chance(0.35) ? 'high' : 'normal'), at);
     }
@@ -488,20 +490,29 @@ export async function generate(client, opts = {}) {
   const openFindings = [];
   if (todayDis[0]) {
     const a = todayDis[0];
-    openFindings.push(['rev.unbilled', 'medium', 'revenue', `₹13,800 used but not billed — ${patients[a.patient_id - 1][3]}`,
-      'Items issued to this patient were not on the final bill: Meropenem 1 g ×4 (₹9,600), Central line kit (₹4,200). Found by matching pharmacy and store issues against the bill at discharge. Add them before the bill is closed.',
+    const pn = patients[a.patient_id - 1][3];
+    openFindings.push(['rev.unbilled', 'medium', 'revenue', `₹13,800 of items used but not billed — ${pn}`,
+      `${pn} was discharged. Pharmacy and stores issued items that are not on the final bill: Meropenem 1 g ×4 (₹9,600), Central line kit (₹4,200).`,
+      'The hospital loses ₹13,800 if the bill is closed as it is. Leaks like this add up to lakhs every month.',
+      'Billing desk to add these items before the bill is closed.',
       JSON.stringify([{ label: 'Meropenem 1 g ×4', value: '₹9,600' }, { label: 'Central line kit', value: '₹4,200' }]), a.patient_id, 'cfo', 'coo', `rev.unbilled:${a.id}`]);
   }
   if (todayDis[1]) {
     const a = todayDis[1];
-    openFindings.push(['rev.claim_risk', 'medium', 'revenue', `Claim likely to be rejected — ₹2,86,400 (${r.pick(INSURERS)})`,
-      'Pre-authorisation approved ₹2,10,000 but the final bill is higher, and no enhancement request was raised. Claims with this gap were rejected or short-paid 41% of the time in the last 90 days. Fix before submission: raise an enhancement request with the TPA before discharge.',
+    const pn = patients[a.patient_id - 1][3];
+    const ins = r.pick(INSURERS);
+    openFindings.push(['rev.claim_risk', 'medium', 'revenue', `Insurance may reject ₹2,86,400 — ${pn}`,
+      `The ${ins} claim for ${pn} is ready to submit, but the pre-approval was only ₹2,10,000 and nobody asked the insurer to increase it.`,
+      'Claims with this gap were rejected or short-paid 41% of the time in the last 90 days. A rejected claim means weeks of delay or lost money.',
+      'Insurance desk to send an enhancement request to the insurer before submitting.',
       JSON.stringify([{ label: 'Missing', value: 'Enhancement approval' }]), a.patient_id, 'cfo', null, `rev.claim:${a.id}`]);
   }
-  openFindings.push(['sec.door', 'high', 'security', 'Door held open — Narcotics Vault',
-    'Narcotics Vault is a critical zone. The door was held open for over 60 seconds. Security on duty notified with the camera clip.',
+  openFindings.push(['sec.door', 'high', 'security', 'Narcotics Vault door left open',
+    'The Narcotics Vault door was held open for over 60 seconds.',
+    'The Narcotics Vault is a high-security area. While the door is open, anyone can walk in unrecorded.',
+    'Security on duty to go to the door, close it and check who went in on camera.',
     '[]', null, 'security', 'coo', 'sec.door:Narcotics Vault']);
-  await bulkInsert(client, 'alerts', ['rule', 'severity', 'category', 'title', 'explanation', 'evidence', 'patient_id', 'route_role', 'escalate_role', 'dedupe_key'], openFindings);
+  await bulkInsert(client, 'alerts', ['rule', 'severity', 'category', 'title', 'explanation', 'why', 'action', 'evidence', 'patient_id', 'route_role', 'escalate_role', 'dedupe_key'], openFindings);
 
   // ---------- Recent events so the live feed is not empty ----------
   for (const a of admissions.filter((x) => x.status === 'discharged' && now - x.discharged_at < hours(2))) {

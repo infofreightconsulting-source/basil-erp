@@ -4,7 +4,7 @@
 import { one, many } from '../db.js';
 import { onEvent } from '../events.js';
 import { broadcast } from '../realtime.js';
-import { LAB_TESTS } from '../lib/clinical.js';
+import { LAB_TESTS, LAB_PLAIN } from '../lib/clinical.js';
 
 const DEDUPE_HOURS = 6;
 
@@ -22,21 +22,25 @@ export async function patientContext(patientId) {
   );
 }
 
-const where = (ctx) => (ctx?.bed ? `${ctx.ward}, bed ${ctx.bed}` : 'outpatient');
+const where = (ctx) => (ctx?.bed ? `${ctx.ward}, bed ${ctx.bed}` : 'not admitted');
 const fmt = (v, code) => `${v}${LAB_TESTS[code]?.unit ? ' ' + LAB_TESTS[code].unit : ''}`;
+const who = (ctx) => `${ctx.name} (${ctx.age}${ctx.gender}), ${where(ctx)}${ctx.diagnosis ? `, admitted for ${ctx.diagnosis.toLowerCase()}` : ''}`;
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
+// Every alert answers three questions in plain words:
+//   explanation = what happened, why = why it matters, action = what to do.
 export async function createAlert(a) {
   if (a.dedupeKey) {
     const dup = await one(`SELECT id FROM alerts WHERE dedupe_key=$1 AND created_at > now() - interval '${DEDUPE_HOURS} hours'`, [a.dedupeKey]);
     if (dup) return null;
   }
   const row = await one(
-    `INSERT INTO alerts (rule, severity, category, title, explanation, evidence, patient_id, route_role, route_staff_id,
+    `INSERT INTO alerts (rule, severity, category, title, explanation, why, action, evidence, patient_id, route_role, route_staff_id,
                          escalate_role, escalate_at, dedupe_key, source_event_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $11::int IS NULL THEN NULL ELSE now() + ($11::int * interval '1 minute') END, $12, $13)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, CASE WHEN $13::int IS NULL THEN NULL ELSE now() + ($13::int * interval '1 minute') END, $14, $15)
      RETURNING id, severity, category, title, created_at`,
-    [a.rule, a.severity, a.category, a.title, a.explanation, JSON.stringify(a.evidence || []), a.patientId || null, a.routeRole,
-      a.routeStaffId || null, a.escalateRole || null, a.escalateAfterMin ?? null, a.dedupeKey || null, a.sourceEventId || null],
+    [a.rule, a.severity, a.category, a.title, a.explanation, a.why || null, a.action || null, JSON.stringify(a.evidence || []), a.patientId || null,
+      a.routeRole, a.routeStaffId || null, a.escalateRole || null, a.escalateAfterMin ?? null, a.dedupeKey || null, a.sourceEventId || null],
   );
   broadcast('alert', { id: row.id, severity: row.severity, category: row.category });
   return row;
@@ -44,8 +48,9 @@ export async function createAlert(a) {
 
 // ---------- Clinical rules ----------
 async function onLabResult(ev) {
-  const { code, value, flag, labId } = ev.payload;
+  const { code, value, flag } = ev.payload;
   const t = LAB_TESTS[code];
+  const plain = LAB_PLAIN[code];
   if (!t) return;
   const ctx = await patientContext(ev.patient_id);
   if (!ctx) return;
@@ -57,11 +62,11 @@ async function onLabResult(ev) {
     const dir = t.critHigh != null && value >= t.critHigh ? 'high' : 'low';
     await createAlert({
       rule: 'lab.critical', severity: 'critical', category: 'clinical', patientId: ctx.id, sourceEventId: ev.id,
-      title: `Critical ${t.name.toLowerCase()}: ${fmt(value, code)} — ${ctx.name}`,
-      explanation: `${t.name} is critically ${dir} at ${fmt(value, code)} (normal ${t.low}–${t.high}). ` +
-        `${ctx.name}, ${ctx.age}${ctx.gender}, ${where(ctx)}${ctx.diagnosis ? `, admitted for ${ctx.diagnosis.toLowerCase()}` : ''}. ` +
-        `Flagged the moment the lab released it, before anyone opened the report. Sent to ${ctx.doctor_name || 'the treating doctor'}; ` +
-        `escalates to the Medical Director if not acknowledged in 10 minutes.`,
+      title: `Dangerously ${dir} ${plain.name.split(' (')[0]} — ${ctx.name}`,
+      explanation: `${cap(plain.name)} is ${fmt(value, code)}. The safe range is ${t.low}–${t.high}. ` +
+        `The lab released the result just now; the AI flagged it before anyone opened the report. Patient: ${who(ctx)}.`,
+      why: plain[dir] || 'This value is outside the safe range.',
+      action: `${ctx.doctor_name || 'The treating doctor'} to review the patient now, start treatment and repeat the test.`,
       evidence: [...history].reverse().map((h) => ({ label: t.name, value: fmt(h.value, code), at: h.resulted_at })),
       routeRole: 'doctor', routeStaffId: ctx.doctor_id, escalateRole: 'md', escalateAfterMin: 10,
       dedupeKey: `lab.critical:${ctx.id}:${code}`,
@@ -74,18 +79,20 @@ async function onLabResult(ev) {
     const vals = history.slice(0, 3).map((h) => Number(h.value)).reverse(); // oldest → newest
     const rising = vals[0] < vals[1] && vals[1] < vals[2];
     const ratio = vals[2] / Math.max(0.01, vals[0]);
-    if (rising && vals[2] > t.high && ratio >= (code === 'CREAT' ? 1.5 : 1.5)) {
-      const hoursSpan = Math.round((new Date(history[0].resulted_at) - new Date(history[2].resulted_at)) / 3600000);
+    if (rising && vals[2] > t.high && ratio >= 1.5) {
+      const hoursSpan = Math.max(1, Math.round((new Date(history[0].resulted_at) - new Date(history[2].resulted_at)) / 3600000));
       const creat = code === 'CREAT';
       await createAlert({
-        rule: `lab.trend.${code === 'CREAT' ? 'creatinine' : 'troponin'}`, severity: creat ? 'high' : 'critical', category: 'clinical', patientId: ctx.id, sourceEventId: ev.id,
-        title: `${creat ? 'Creatinine' : 'Troponin'} rising: ${vals.join(' → ')} ${t.unit} — ${ctx.name}`,
-        explanation: creat
-          ? `Creatinine has risen ${Math.round((ratio - 1) * 100)}% over ${hoursSpan} hours across three reports (${vals.join(' → ')} ${t.unit}). ` +
-            `This pattern meets the usual definition of possible acute kidney injury (a rise of 1.5 times or more). ` +
-            `Suggest reviewing fluids and any kidney-affecting medicines. ${ctx.name}, ${where(ctx)}.`
-          : `hs-Troponin I has risen from ${vals[0]} to ${vals[2]} ${t.unit} over ${hoursSpan} hours. A rising pattern suggests ongoing heart muscle injury. ` +
-            `${ctx.name}, ${where(ctx)}. Suggest urgent cardiology review.`,
+        rule: `lab.trend.${creat ? 'creatinine' : 'troponin'}`, severity: creat ? 'high' : 'critical', category: 'clinical', patientId: ctx.id, sourceEventId: ev.id,
+        title: `${creat ? 'Kidneys getting worse' : 'Heart damage increasing'} — ${ctx.name}`,
+        explanation: `${cap(plain.name)} has risen in three reports over ${hoursSpan} hours: ${vals.join(' → ')} ${t.unit}` +
+          ` (${ratio.toFixed(1)} times the first value; normal is up to ${t.high}). Each report alone could be missed; the AI spotted the trend. Patient: ${who(ctx)}.`,
+        why: creat
+          ? 'A rise this fast usually means acute kidney injury. Caught early, it can often be reversed by changing fluids or medicines.'
+          : 'A rising level means the heart muscle is still being damaged right now. Every hour of delay loses more heart muscle.',
+        action: creat
+          ? `${ctx.doctor_name || 'The treating doctor'} to review fluids and stop or adjust medicines that harm the kidneys.`
+          : `Urgent cardiology review — ${ctx.doctor_name || 'the treating cardiologist'} to assess for the cath lab.`,
         evidence: history.slice(0, 3).reverse().map((h) => ({ label: t.name, value: fmt(h.value, code), at: h.resulted_at })),
         routeRole: 'doctor', routeStaffId: ctx.doctor_id, escalateRole: 'md', escalateAfterMin: creat ? 60 : 15,
         dedupeKey: `lab.trend:${ctx.id}:${code}`,
@@ -104,16 +111,22 @@ async function onVitals(ev) {
   const severity = score >= 7 ? 'critical' : 'high';
   const parts = [];
   if (hr >= 111 || hr <= 50) parts.push(`heart rate ${hr}`);
-  if (sbp <= 100) parts.push(`BP ${sbp} systolic`);
-  if (spo2 <= 93) parts.push(`SpO₂ ${spo2}%`);
-  if (rr >= 21 || rr <= 11) parts.push(`breathing rate ${rr}/min`);
+  if (sbp <= 100) parts.push(`blood pressure low at ${sbp}`);
+  if (spo2 <= 93) parts.push(`oxygen level ${spo2}%`);
+  if (rr >= 21 || rr <= 11) parts.push(`breathing ${rr} times a minute`);
   if (temp >= 38.1 || temp <= 36) parts.push(`temperature ${temp}°C`);
   await createAlert({
     rule: 'vitals.news2', severity, category: 'clinical', patientId: ctx.id, sourceEventId: ev.id,
-    title: `Early warning score ${score}${severity === 'critical' ? ' — urgent review' : ''}: ${ctx.name}`,
-    explanation: `NEWS2 early warning score is ${score} (trend ${trail.join(' → ')}). Driven by ${parts.join(', ') || 'a single red-flag reading'}. ` +
-      `${ctx.name}, ${where(ctx)}. ${severity === 'critical' ? 'Score 7 or more needs emergency assessment by the critical care team.' : 'Score 5–6 needs urgent review by the treating doctor.'}`,
-    evidence: prev.slice(0, 3).reverse().map((p) => ({ label: 'NEWS2', value: String(p.news2), at: p.recorded_at })),
+    title: `Patient getting worse — ${ctx.name}`,
+    explanation: `The early warning score (NEWS2, used in hospitals worldwide) is now ${score}, up from ${trail[0] ?? score} (${trail.join(' → ')}). ` +
+      `Signs: ${parts.join(', ') || 'one vital sign in the danger zone'}. Patient: ${who(ctx)}.`,
+    why: severity === 'critical'
+      ? 'A score of 7 or more means the patient may become critically ill soon. Acting early prevents cardiac arrests and ICU transfers.'
+      : 'A score of 5–6 means the patient is deteriorating and needs a doctor within the hour.',
+    action: severity === 'critical'
+      ? 'Critical care team to assess now; nurse to check vitals every 15 minutes.'
+      : `${ctx.doctor_name || 'The treating doctor'} to review within 1 hour; nurse to check vitals every hour.`,
+    evidence: prev.slice(0, 3).reverse().map((p) => ({ label: 'Early warning score', value: String(p.news2), at: p.recorded_at })),
     routeRole: 'nurse', routeStaffId: ctx.doctor_id, escalateRole: 'md', escalateAfterMin: severity === 'critical' ? 10 : 30,
     dedupeKey: `vitals.news2:${ctx.admission_id}:${severity}`,
   });
@@ -127,9 +140,11 @@ async function onDischarge(ev) {
     const total = unbilled.reduce((s, x) => s + x.amount, 0);
     await createAlert({
       rule: 'rev.unbilled', severity: 'medium', category: 'revenue', patientId: ev.patient_id, sourceEventId: ev.id,
-      title: `₹${total.toLocaleString('en-IN')} used but not billed — ${ctx.name}`,
-      explanation: `Items issued to this patient were not on the final bill: ${unbilled.map((u) => `${u.item} (₹${u.amount.toLocaleString('en-IN')})`).join(', ')}. ` +
-        `Found by matching pharmacy and store issues against the bill at discharge. Add them before the bill is closed.`,
+      title: `₹${total.toLocaleString('en-IN')} of items used but not billed — ${ctx.name}`,
+      explanation: `${ctx.name} was discharged. Pharmacy and stores issued items that are not on the final bill: ` +
+        `${unbilled.map((u) => `${u.item} (₹${u.amount.toLocaleString('en-IN')})`).join(', ')}.`,
+      why: `The hospital loses ₹${total.toLocaleString('en-IN')} if the bill is closed as it is. Leaks like this add up to lakhs every month.`,
+      action: 'Billing desk to add these items before the bill is closed.',
       evidence: unbilled.map((u) => ({ label: u.item, value: `₹${u.amount.toLocaleString('en-IN')}` })),
       routeRole: 'cfo', escalateRole: 'coo', escalateAfterMin: 120, dedupeKey: `rev.unbilled:${ev.entity_id}`,
     });
@@ -137,9 +152,10 @@ async function onDischarge(ev) {
   if (claimRisk) {
     await createAlert({
       rule: 'rev.claim_risk', severity: 'medium', category: 'revenue', patientId: ev.patient_id, sourceEventId: ev.id,
-      title: `Claim likely to be rejected — ₹${amount.toLocaleString('en-IN')} (${insurer || payer})`,
-      explanation: `${claimRisk.reason}. Claims with this gap were rejected or short-paid ${claimRisk.history} in the last 90 days. ` +
-        `Fix before submission: ${claimRisk.fix}.`,
+      title: `Insurance may reject ₹${amount.toLocaleString('en-IN')} — ${ctx.name}`,
+      explanation: `The ${insurer || payer} claim for ${ctx.name} is ready to submit, but: ${claimRisk.reason.charAt(0).toLowerCase() + claimRisk.reason.slice(1)}.`,
+      why: `Claims with this gap were rejected or short-paid ${claimRisk.history} in the last 90 days. A rejected claim means weeks of delay or lost money.`,
+      action: `Insurance desk to ${claimRisk.fix} before submitting.`,
       evidence: [{ label: 'Missing', value: claimRisk.missing }],
       routeRole: 'cfo', dedupeKey: `rev.claim:${ev.entity_id}`,
     });
@@ -154,9 +170,10 @@ async function onDoor(ev) {
     if (n.n >= 3) {
       await createAlert({
         rule: 'sec.denied_repeat', severity: 'high', category: 'security', sourceEventId: ev.id,
-        title: `${n.n} denied attempts at ${zone} — ${staffName}`,
-        explanation: `${staffName} tried to enter ${zone} ${n.n} times in 30 minutes without permission for that zone. ` +
-          `Check the nearest camera and speak to the person. Access rules come from role, zone and rostered shift.`,
+        title: `Repeated attempts to enter ${zone} — ${staffName}`,
+        explanation: `${staffName} tried to open the ${zone} door ${n.n} times in 30 minutes. Their role is not allowed in this area, so the door stayed locked each time.`,
+        why: 'Repeated attempts at a restricted door can mean someone is trying to get in where they should not be.',
+        action: 'Security to check the camera at that door and speak to the person.',
         routeRole: 'security', escalateRole: 'coo', escalateAfterMin: 15, dedupeKey: `sec.denied:${staffId}`,
       });
     }
@@ -164,9 +181,10 @@ async function onDoor(ev) {
   if ((result === 'held_open' || result === 'forced') && zoneLevel === 'critical') {
     await createAlert({
       rule: 'sec.door', severity: 'high', category: 'security', sourceEventId: ev.id,
-      title: `${result === 'forced' ? 'Door forced' : 'Door held open'} — ${zone}`,
-      explanation: `${zone} is a critical zone. The door was ${result === 'forced' ? 'opened without a valid credential' : 'held open for over 60 seconds'}. ` +
-        `Security on duty notified with the camera clip.`,
+      title: `${zone} door ${result === 'forced' ? 'forced open' : 'left open'}`,
+      explanation: `The ${zone} door was ${result === 'forced' ? 'opened without a valid card' : 'held open for over 60 seconds'}.`,
+      why: `${zone} is a high-security area. While the door is open, anyone can walk in unrecorded.`,
+      action: 'Security on duty to go to the door, close it and check who went in on camera.',
       routeRole: 'security', escalateRole: 'coo', escalateAfterMin: 10, dedupeKey: `sec.door:${zone}`,
     });
   }
@@ -181,9 +199,10 @@ export async function operationalScan() {
   for (const b of overdueBeds) {
     await createAlert({
       rule: 'ops.bed_turnaround', severity: 'medium', category: 'operations',
-      title: `Bed ${b.code} waiting for cleaning ${b.mins} min`,
-      explanation: `Bed ${b.code} in ${b.ward} was vacated ${b.mins} minutes ago and is still not ready. Target turnaround is 45 minutes. ` +
-        `Patients may be waiting in Emergency for a bed. Assigned to housekeeping; escalates to the COO after 30 more minutes.`,
+      title: `Bed ${b.code} not cleaned for ${b.mins} minutes`,
+      explanation: `The patient in bed ${b.code} (${b.ward}) left ${b.mins} minutes ago. The bed is still waiting to be cleaned. The target is 45 minutes.`,
+      why: 'A bed that is not ready means a new patient waits in Emergency or in a corridor.',
+      action: 'Housekeeping to clean the bed and mark it ready.',
       routeRole: 'housekeeping', escalateRole: 'coo', escalateAfterMin: 30, dedupeKey: `ops.bed:${b.id}`,
     });
   }
@@ -195,9 +214,10 @@ export async function operationalScan() {
   for (const e of erWaiting) {
     await createAlert({
       rule: 'ops.er_wait', severity: 'high', category: 'operations', patientId: e.patient_id,
-      title: `Red-triage patient waiting ${e.mins} min — ${e.complaint}`,
-      explanation: `${e.name} arrived in Emergency ${e.mins} minutes ago, triaged RED (${e.complaint.toLowerCase()}), and has not been seen by a doctor. ` +
-        `Red-triage patients should be seen immediately.`,
+      title: `Very sick patient waiting ${e.mins} minutes in Emergency`,
+      explanation: `${e.name} came to Emergency with ${e.complaint.toLowerCase()} ${e.mins} minutes ago and was marked RED (most urgent), but no doctor has seen them yet.`,
+      why: 'Red patients can die within minutes without treatment. They should be seen immediately.',
+      action: 'Emergency doctor on duty to see the patient now.',
       routeRole: 'md', dedupeKey: `ops.er:${e.id}`,
     });
   }
@@ -209,8 +229,10 @@ export async function operationalScan() {
   for (const c of delayedOt) {
     await createAlert({
       rule: 'ops.ot_delay', severity: 'medium', category: 'operations',
-      title: `${c.room}: ${c.procedure} running ${c.mins} min late`,
-      explanation: `The case was scheduled ${c.mins} minutes ago and has not started. Later cases in ${c.room} will slip; consider moving them to a free theatre.`,
+      title: `${c.room} running ${c.mins} minutes late`,
+      explanation: `The ${c.procedure.toLowerCase()} in ${c.room} was due to start ${c.mins} minutes ago and has not started.`,
+      why: 'Every later operation in this theatre will now start late: patients wait fasting, and surgeons and staff run into overtime.',
+      action: 'OT manager to move the next cases to a free theatre or reschedule them.',
       routeRole: 'coo', dedupeKey: `ops.ot:${c.id}`,
     });
   }

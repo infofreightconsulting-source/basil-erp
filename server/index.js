@@ -16,6 +16,7 @@ import commandRoutes from './routes/command.js';
 import briefingRoutes from './routes/briefing.js';
 import alertRoutes from './routes/alerts.js';
 import patientRoutes from './routes/patients.js';
+import homeRoutes from './routes/home.js';
 import { access, auditRouter, users, adminRouter } from './routes/admin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,7 @@ app.get('/api/me', wrap(async (req, res) => {
   const hospital = await one('SELECT name, city, tagline, beds_total FROM hospital');
   res.json({ user: { ...u, staffId: req.user.staffId }, hospital, aiEventsToday: await eventsToday() });
 }));
+app.use('/api/home', homeRoutes);
 app.use('/api/command', commandRoutes);
 app.use('/api/briefing', briefingRoutes);
 app.use('/api/alerts', alertRoutes);

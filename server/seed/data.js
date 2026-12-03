@@ -96,12 +96,12 @@ export const OT_ROOMS = [
 
 // Modules a role can open. A module appears in the app only once it is fully built.
 export const ROLES = [
-  ['admin', 'System Administrator', ['command', 'briefing', 'alerts', 'patients', 'access', 'audit', 'users']],
-  ['ceo', 'Chief Executive Officer', ['command', 'briefing', 'alerts', 'patients', 'access']],
-  ['cfo', 'Chief Financial Officer', ['command', 'briefing', 'alerts']],
-  ['coo', 'Chief Operating Officer', ['command', 'briefing', 'alerts', 'patients', 'access']],
-  ['md', 'Medical Director', ['command', 'briefing', 'alerts', 'patients']],
-  ['cio', 'Chief Information Officer', ['command', 'alerts', 'access', 'audit', 'users']],
+  ['admin', 'System Administrator', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'audit', 'users']],
+  ['ceo', 'Chief Executive Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access']],
+  ['cfo', 'Chief Financial Officer', ['home', 'command', 'briefing', 'alerts']],
+  ['coo', 'Chief Operating Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access']],
+  ['md', 'Medical Director', ['home', 'command', 'briefing', 'alerts', 'patients']],
+  ['cio', 'Chief Information Officer', ['home', 'command', 'alerts', 'access', 'audit', 'users']],
   ['doctor', 'Doctor', ['alerts', 'patients']],
   ['nurse', 'Nurse', ['alerts', 'patients']],
   ['reception', 'Front Office', ['patients']],

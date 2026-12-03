@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useAuth, MODULES } from '../auth.jsx';
 import { api } from '../api.js';
 import Pulse from './Pulse.jsx';
+import { useTour } from './Tour.jsx';
 import { useLive } from './live.js';
 
 export default function Shell({ children }) {
@@ -12,6 +13,7 @@ export default function Shell({ children }) {
   const [resetting, setResetting] = useState(false);
   const [alertDot, setAlertDot] = useState(false);
   const mods = MODULES.filter((m) => me.user.modules.includes(m.key));
+  const tour = useTour();
   useLive('alert', (a) => { if (a.severity === 'critical' && !a.status) setAlertDot(true); });
   useLive('system', (s) => setResetting(!!s.resetting));
 
@@ -72,7 +74,7 @@ export default function Shell({ children }) {
             <NavLink key={m.key} to={m.path} className={({ isActive }) => `whitespace-nowrap rounded px-3 py-1.5 text-sm ${isActive ? 'bg-basil-100 text-basil-900' : 'text-ink-soft'}`}>{m.label}</NavLink>
           ))}
         </nav>
-        <main className="min-h-0 flex-1 overflow-y-auto">{resetting ? <div className="grid h-full place-items-center text-ink-soft">Resetting the demo hospital…</div> : children}</main>
+        <main className={`min-h-0 flex-1 overflow-y-auto ${tour?.active ? 'pb-40' : ''}`}>{resetting ? <div className="grid h-full place-items-center text-ink-soft">Resetting the demo hospital…</div> : children}</main>
       </div>
     </div>
   );

@@ -17,15 +17,16 @@ Password for every demo account: **Basil@2026**. The sign-in page also has one-t
 | `reception` | Divya Kumari, Front Office | Patients |
 | `admin` | PGSN Admin | Everything. Can reset the demo. |
 
-## A 15-minute walkthrough of what is built
+## The easiest way to demo: the guided tour
 
-1. **Before the meeting:** sign in as `ceo`, open the menu at top right, choose **Reset demo hospital**. Every meeting starts clean.
-2. **Open with the briefing.** Command centre → **Play the morning briefing**. The AI reads yesterday's numbers, the hospital right now, and what needs attention.
-3. **The command centre.** Point at the ECG trace in the top bar: each spike is something happening in the hospital. Walk the bed map (every one of the 600 beds), the AI panel and the live feed.
-4. **AI alerts.** Open a critical alert: show the plain-English explanation, the evidence, who it was sent to and when it escalates. Acknowledge it. Show the usefulness panel: the AI learns from what staff do.
-5. **A patient.** Open a flagged patient: NEWS2 trend chart, rising lab values.
-6. **Role security.** Sign in as `doctor`: she sees only her own patients' alerts. Sign in as `cfo`: revenue only. Sign in as `cio`: show the audit trail recording every record opened.
-7. **Access & security.** Zones by role, live door events and exceptions.
+1. Sign in as **Chief Executive Officer**. You land on **Start here**: the 3 things that matter most right now, in plain words.
+2. Press **Start the tour**. A bar at the bottom explains each screen in one sentence. Press **Next** to move on:
+   Start here → Morning briefing → The whole hospital live → What the AI found → The patient behind the alert → Doors and security.
+3. At the end, sign in as the **Consultant Cardiologist** or the **CFO** to show that each role sees only its own work.
+
+Every alert is written the same way: **What happened**, **Why it matters**, **What to do**, **Who has it**. Buttons: **I'm on it**, **Done**, **Not useful**.
+
+Before a meeting, sign in as CEO and choose **Reset demo hospital** from the menu at the top right, so every meeting starts clean.
 
 ## Free hosting: wake it up first
 

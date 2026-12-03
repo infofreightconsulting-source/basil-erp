@@ -117,7 +117,8 @@ export default function Command() {
                     <SevTag severity={a.severity} />
                     <span className="text-xs text-ink-faint">{CATEGORY[a.category]} · {ago(a.created_at)}{a.escalated ? ' · escalated' : ''}</span>
                   </div>
-                  <p className="mt-1 text-sm leading-snug">{a.title}</p>
+                  <p className="mt-1 text-sm font-medium leading-snug">{a.title}</p>
+                  {a.why && <p className="mt-0.5 text-xs leading-snug text-ink-soft">{a.why}</p>}
                 </li>
               ))}
             </ul>

@@ -57,7 +57,7 @@ router.get('/overview', requireModule('command'), wrap(async (req, res) => {
            WHERE v.visit_at >= ${TODAY} AND v.status <> 'no_show' GROUP BY d.name ORDER BY visits DESC LIMIT 12`),
     many(`SELECT to_char(day,'DD Mon') AS label, day, op_visits, revenue, occupancy_pct, er_visits FROM daily_stats WHERE day > current_date - 31 ORDER BY day`),
     many(`SELECT id, type, module, summary, building_id, created_at FROM events ORDER BY id DESC LIMIT 40`),
-    many(`SELECT a.id, a.severity, a.category, a.title, a.created_at, a.escalated FROM alerts a WHERE a.status='open'
+    many(`SELECT a.id, a.severity, a.category, a.title, a.why, a.created_at, a.escalated FROM alerts a WHERE a.status='open'
            ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, a.created_at DESC LIMIT 8`),
     one(`SELECT name, city, tagline, beds_total FROM hospital`),
   ]);
