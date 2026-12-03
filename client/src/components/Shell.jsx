@@ -1,12 +1,13 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { useEffect, useState, useCallback } from 'react';
-import { Home, LayoutDashboard, Mic, BellRing, Users, ShieldCheck, ScrollText, UserCog, LogOut, Bell, Menu, X, RotateCcw, ChevronDown } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Home, LayoutDashboard, Mic, BellRing, Users, ShieldCheck, ScrollText, UserCog, LogOut, Menu, X, RotateCcw, ChevronDown } from 'lucide-react';
 import { useAuth, MODULES } from '../auth.jsx';
 import { api } from '../api.js';
 import Pulse from './Pulse.jsx';
 import { useTour } from './Tour.jsx';
-import { useLive, useAlertsChanged } from './live.js';
+import { useLive } from './live.js';
 import { useToast } from './Toast.jsx';
+import { NotificationBell } from './Notifications.jsx';
 import { initials } from '../util.js';
 
 export const ICONS = { home: Home, command: LayoutDashboard, briefing: Mic, alerts: BellRing, patients: Users, access: ShieldCheck, audit: ScrollText, users: UserCog };
@@ -59,15 +60,7 @@ export default function Shell({ children }) {
   const [menu, setMenu] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [summary, setSummary] = useState(null);
   const mods = MODULES.filter((m) => me.user.modules.includes(m.key));
-  const hasAlerts = me.user.modules.includes('alerts');
-
-  const loadSummary = useCallback(() => {
-    if (hasAlerts) api('/alerts/summary').then(setSummary).catch(() => {});
-  }, [hasAlerts]);
-  useEffect(() => { loadSummary(); }, [loadSummary]);
-  useAlertsChanged(loadSummary);
   useLive('system', (s) => setResetting(!!s.resetting));
 
   useEffect(() => {
@@ -99,21 +92,13 @@ export default function Shell({ children }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-ink-line bg-white px-4 sm:px-6">
+        <header className="relative z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-ink-line bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button className="rounded-lg p-2 text-ink hover:bg-brand-50 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu className="h-5 w-5" /></button>
             <Pulse />
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
-            {hasAlerts && (
-              <button onClick={() => nav('/alerts')} className="relative rounded-xl p-2.5 text-ink hover:bg-brand-50"
-                aria-label={`${summary?.critical ?? 0} critical alerts open. Open AI alerts`}>
-                <Bell className="h-5 w-5" aria-hidden />
-                {summary?.critical > 0 && (
-                  <span className="num absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-sev-critical px-1 text-[11px] font-semibold text-white">{summary.critical}</span>
-                )}
-              </button>
-            )}
+            <NotificationBell />
             <div className="relative">
               <button onClick={() => setMenu((v) => !v)} className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-brand-50" aria-haspopup="menu" aria-expanded={menu}>
                 <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-600 text-sm font-semibold text-white">{initials(me.user.name)}</span>

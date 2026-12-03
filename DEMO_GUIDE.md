@@ -28,6 +28,14 @@ Every alert is written the same way: **What happened**, **Why it matters**, **Wh
 
 Before a meeting, sign in as CEO and choose **Reset demo hospital** from the menu at the top right, so every meeting starts clean.
 
+## Notifications (the bell)
+
+Every login has a bell at the top right. The red number is that person's unread notifications. Click it to see them, or open **View all notifications** for search, filters, archive and settings.
+
+- Each person only gets what fits their role: the doctor hears about their own patients, the ICU nurse about critical care, the CFO about bills, security and IT about security and sign-in problems, the CEO about business numbers.
+- Reading a notification does not acknowledge the alert. "I'm on it" does, and that is logged in the audit trail.
+- Good live moment: sign in as **doctor** in one window. In another window, try to sign in as `doctor` with a wrong password three times. Within seconds the doctor's bell goes up by one, with no refresh.
+
 ## Free hosting: wake it up first
 
 The demo runs on Render's free plan, which sleeps after about 15 minutes with no visitors. **Open https://basil-hospital-erp.onrender.com 5 minutes before the meeting** and wait until the sign-in works. Waking takes about a minute; if the data is from an earlier day it also rebuilds itself for today, which takes about 2 more minutes on the free server. The sign-in page shows "Starting up…" until it is ready. The free database expires 30 days after it was created; move to paid plans before serious meetings.

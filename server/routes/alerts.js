@@ -110,8 +110,13 @@ async function act(req, res, status) {
   const params = [req.params.id];
   const a = await one(`SELECT a.* FROM alerts a WHERE a.id=$1 AND ${visibility(req.user, params)}`, params);
   if (!a) return res.status(404).json({ error: 'Alert not found' });
-  if (a.status === 'resolved' || a.status === 'dismissed') return res.status(409).json({ error: 'This alert is already closed' });
-  if (status === 'acknowledged' && a.status === 'acknowledged') return res.status(409).json({ error: `Already acknowledged by ${a.ack_by}` });
+  const via = req.body?.via === 'notification' ? 'notification' : 'alerts page';
+  const refuse = async (code, error) => {
+    await audit(req, `alert.${status}_refused`, 'alert', a.id, { via, outcome: error, title: a.title });
+    return res.status(code).json({ error });
+  };
+  if (a.status === 'resolved' || a.status === 'dismissed') return refuse(409, 'This alert is already closed');
+  if (status === 'acknowledged' && a.status === 'acknowledged') return refuse(409, `Already acknowledged by ${a.ack_by}`);
   const note = (req.body?.note || '').toString().slice(0, 500) || null;
   if (status === 'dismissed' && !note) return res.status(400).json({ error: 'Please give a reason. The AI uses it to improve.' });
   const row = status === 'acknowledged'
@@ -120,7 +125,7 @@ async function act(req, res, status) {
       `UPDATE alerts SET status=$2, outcome_note=COALESCE($3, outcome_note), closed_at=now(), closed_by=$4, acted_at=now(), acted_by=$4 WHERE id=$1 RETURNING *`,
       [a.id, status, note, req.user.name],
     );
-  await audit(req, `alert.${status}`, 'alert', a.id, { note, title: a.title });
+  await audit(req, `alert.${status}`, 'alert', a.id, { note, title: a.title, via, outcome: 'saved', event_ref: `alert:${a.id}` });
   await emitEvent({ type: `alert.${status}`, module: 'AI monitor', summary: `${req.user.name} ${status === 'acknowledged' ? 'is handling' : status === 'resolved' ? 'resolved' : 'marked not useful'}: ${a.title}`, entity: 'alert', entityId: a.id, patientId: a.patient_id });
   broadcast('alert', { id: a.id, status });
   res.json(row);

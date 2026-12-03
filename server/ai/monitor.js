@@ -2,7 +2,7 @@
 // security rules, and raises ranked, explained alerts routed to the right person.
 // It never acts on a patient: it flags, and a human decides.
 import { one, many } from '../db.js';
-import { onEvent } from '../events.js';
+import { onEvent, emitEvent } from '../events.js';
 import { broadcast } from '../realtime.js';
 import { LAB_TESTS, LAB_PLAIN } from '../lib/clinical.js';
 
@@ -38,11 +38,13 @@ export async function createAlert(a) {
     `INSERT INTO alerts (rule, severity, category, title, explanation, why, action, evidence, patient_id, route_role, route_staff_id,
                          escalate_role, escalate_at, dedupe_key, source_event_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, CASE WHEN $13::int IS NULL THEN NULL ELSE now() + ($13::int * interval '1 minute') END, $14, $15)
-     RETURNING id, severity, category, title, created_at`,
+     RETURNING id, severity, category, title, patient_id, created_at`,
     [a.rule, a.severity, a.category, a.title, a.explanation, a.why || null, a.action || null, JSON.stringify(a.evidence || []), a.patientId || null,
       a.routeRole, a.routeStaffId || null, a.escalateRole || null, a.escalateAfterMin ?? null, a.dedupeKey || null, a.sourceEventId || null],
   );
   broadcast('alert', { id: row.id, severity: row.severity, category: row.category });
+  // On the stream like everything else, so notifications (and anything later) can follow it. No patient detail in the summary.
+  await emitEvent({ type: 'alert.raised', module: 'AI monitor', summary: `AI raised a ${row.severity} ${row.category} alert`, entity: 'alert', entityId: row.id, patientId: row.patient_id, payload: { alertId: row.id } });
   return row;
 }
 
@@ -244,7 +246,10 @@ export async function escalationScan() {
     `UPDATE alerts SET escalated=true WHERE status='open' AND escalated=false AND escalate_at IS NOT NULL AND escalate_at < now()
      RETURNING id, severity, category, title, escalate_role`,
   );
-  for (const a of due) broadcast('alert', { id: a.id, severity: a.severity, category: a.category, escalated: true });
+  for (const a of due) {
+    broadcast('alert', { id: a.id, severity: a.severity, category: a.category, escalated: true });
+    await emitEvent({ type: 'alert.escalated', module: 'AI monitor', summary: `A ${a.severity} ${a.category} alert moved up: nobody responded in time`, entity: 'alert', entityId: a.id, payload: { alertId: a.id, to: a.escalate_role } });
+  }
   return due.length;
 }
 

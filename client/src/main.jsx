@@ -16,6 +16,8 @@ import Users from './pages/Users.jsx';
 import Home from './pages/Home.jsx';
 import { TourProvider } from './components/Tour.jsx';
 import { ToastProvider } from './components/Toast.jsx';
+import { NotificationsProvider } from './components/Notifications.jsx';
+import Notifications from './pages/Notifications.jsx';
 
 function Guard({ module, children }) {
   const { me } = useAuth();
@@ -32,6 +34,7 @@ function App() {
     </Routes>
   );
   return (
+    <NotificationsProvider>
     <TourProvider>
     <Shell>
       <Routes>
@@ -45,12 +48,14 @@ function App() {
         <Route path="/patients/:id" element={<Guard module="patients"><PatientDetail /></Guard>} />
         <Route path="/access" element={<Guard module="access"><Access /></Guard>} />
         <Route path="/audit" element={<Guard module="audit"><Audit /></Guard>} />
+        <Route path="/notifications" element={<Notifications />} />
         <Route path="/users" element={<Guard module="users"><Users /></Guard>} />
         <Route path="/no-access" element={<p className="p-8 text-ink-soft">Your role has no modules switched on yet. Ask the system administrator.</p>} />
         <Route path="*" element={<Navigate to={homeFor(me.user.modules)} replace />} />
       </Routes>
     </Shell>
     </TourProvider>
+    </NotificationsProvider>
   );
 }
 

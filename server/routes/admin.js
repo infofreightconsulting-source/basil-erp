@@ -109,7 +109,7 @@ export function adminRouter({ onReset }) {
   const r = Router();
   r.post('/reset-demo', requireRole('admin', 'ceo'), wrap(async (req, res) => {
     await audit(req, 'demo.reset_started', 'system', null);
-    await onReset();
+    await onReset(req.user);
     await audit(req, 'demo.reset', 'system', null);
     res.json({ ok: true });
   }));

@@ -17,6 +17,10 @@ import briefingRoutes from './routes/briefing.js';
 import alertRoutes from './routes/alerts.js';
 import patientRoutes from './routes/patients.js';
 import homeRoutes from './routes/home.js';
+import notificationRoutes from './routes/notifications.js';
+import { startNotifier, pauseNotifier, resumeNotifier } from './notify/worker.js';
+import { emitEvent } from './events.js';
+import { dateTime as istDateTime } from './lib/time.js';
 import { access, auditRouter, users, adminRouter } from './routes/admin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -50,6 +54,7 @@ app.get('/api/me', wrap(async (req, res) => {
   res.json({ user: { ...u, staffId: req.user.staffId }, hospital, aiEventsToday: await eventsToday() });
 }));
 app.use('/api/home', homeRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/command', commandRoutes);
 app.use('/api/briefing', briefingRoutes);
 app.use('/api/alerts', alertRoutes);
@@ -58,14 +63,17 @@ app.use('/api/access', access);
 app.use('/api/audit', auditRouter);
 app.use('/api/users', users);
 app.use('/api/admin', adminRouter({
-  onReset: async () => {
+  onReset: async (by) => {
     resetting = true;
     stopSimulator();
+    pauseNotifier();
     broadcast('system', { resetting: true });
     try {
       await resetAndSeed();
+      await emitEvent({ type: 'system.reset', module: 'System', summary: `${by?.name || 'An administrator'} reset the demo hospital at ${istDateTime()}. Every record was rebuilt from the synthetic data generator.` });
       await startupScan();
     } finally {
+      resumeNotifier();
       resetting = false;
       if (config.simulatorEnabled) startSimulator(config.simulatorTickMs);
       broadcast('system', { resetting: false });
@@ -100,10 +108,12 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
     if (!meta || istDateStr(new Date(meta.value)) !== istDateStr()) {
       console.log('[basil] demo data is from an earlier day — rebuilding for today');
       await resetAndSeed();
+      await emitEvent({ type: 'system.refreshed', module: 'System', summary: `The demo hospital was rebuilt for ${istDateTime()} because the server had been asleep since an earlier day.` });
     }
   }
   startMonitor();
   await startupScan();
+  startNotifier();
   ready = true;
   if (config.simulatorEnabled) startSimulator(config.simulatorTickMs);
   console.log('[basil] ready');

@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { one, q } from './db.js';
 import { audit } from './audit.js';
+import { emitEvent } from './events.js';
 
 export async function login(req, res) {
   const { username = '', password = '' } = req.body || {};
@@ -12,6 +13,9 @@ export async function login(req, res) {
   );
   if (!u || !bcrypt.compareSync(String(password), u.password_hash)) {
     await audit(req, 'auth.login_failed', 'user', null, { username });
+    // The username stays in the payload, which is never broadcast; repeated failures become a security notification.
+    await emitEvent({ type: 'auth.login_failed', module: 'Sign-in', summary: 'Failed sign-in attempt', entity: 'user', entityId: u?.id || null,
+      payload: { username: String(username).trim().toLowerCase().slice(0, 64) } }).catch(() => {});
     return res.status(401).json({ error: 'Wrong username or password' });
   }
   const claims = { uid: u.id, username: u.username, role: u.role_code, staffId: u.staff_id, name: u.display_name };

@@ -31,3 +31,10 @@ export function istDow(dayOffset = 0) {
 export const minutes = (n) => n * 60000;
 export const hours = (n) => n * 3600000;
 export const days = (n) => n * 86400000;
+
+// "03 Dec 2026, 15:40 IST" for messages written by the server.
+export function dateTime(d = new Date()) {
+  const p = istParts(d);
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p.m];
+  return `${String(p.d).padStart(2, '0')} ${mon} ${p.y}, ${String(p.h).padStart(2, '0')}:${String(p.min).padStart(2, '0')} IST`;
+}
