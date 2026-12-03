@@ -90,12 +90,12 @@ async function ceo(user) {
   const occ = Math.round((live.beds_occupied / live.beds_total) * 1000) / 10;
   return [
     { type: 'kpis', items: [
-      { label: `Revenue, ${m.month} so far`, value: m.revenue, format: 'money', note: vsNote(pctChange(m.revenue, m.prev_revenue), m.prev_month), tone: pctChange(m.revenue, m.prev_revenue) < -5 ? 'bad' : '' },
+      { label: `Revenue, ${m.month.slice(0, 3)}`, value: m.revenue, format: 'money', note: vsNote(pctChange(m.revenue, m.prev_revenue), m.prev_month), delta: pctChange(m.revenue, m.prev_revenue), deltaLabel: `vs ${m.prev_month.slice(0, 3)}`, tone: pctChange(m.revenue, m.prev_revenue) < -5 ? 'bad' : '' },
       { label: 'Bed occupancy', value: occ, format: 'pct', note: `${live.inpatients} inpatients · ${live.beds_vacant} beds free` },
-      { label: `Admissions, ${m.month} so far`, value: m.admissions, format: 'num', note: vsNote(pctChange(m.admissions, m.prev_admissions), m.prev_month) },
-      { label: `Outpatient visits, ${m.month} so far`, value: m.op, format: 'num', note: vsNote(pctChange(m.op, m.prev_op), m.prev_month) },
+      { label: `Admissions, ${m.month.slice(0, 3)}`, value: m.admissions, format: 'num', note: vsNote(pctChange(m.admissions, m.prev_admissions), m.prev_month), delta: pctChange(m.admissions, m.prev_admissions), deltaLabel: `vs ${m.prev_month.slice(0, 3)}` },
+      { label: `Outpatients, ${m.month.slice(0, 3)}`, value: m.op, format: 'num', note: vsNote(pctChange(m.op, m.prev_op), m.prev_month), delta: pctChange(m.op, m.prev_op), deltaLabel: `vs ${m.prev_month.slice(0, 3)}` },
       { label: 'Average stay', value: alos?.d ?? 0, format: 'days', note: 'Patients discharged in the last 30 days' },
-      { label: `Collected, ${m.month}`, value: bill.billed ? Math.round((bill.paid / bill.billed) * 1000) / 10 : 0, format: 'pct', note: 'Of the amount billed this month; insurers pay the rest later' },
+      { label: `Collected, ${m.month.slice(0, 3)}`, value: bill.billed ? Math.round((bill.paid / bill.billed) * 1000) / 10 : 0, format: 'pct', note: 'Of the amount billed this month; insurers pay the rest later' },
     ] },
     { type: 'trend', title: 'Revenue by month', points: await monthlyRevenue(live), format: 'money', note: `The last bar is ${m.month} so far.` },
     { type: 'bars', title: `Revenue by department, ${m.month}`, items: depts, format: 'money', note: 'Bills raised this month, including today.' },
@@ -117,11 +117,11 @@ async function cfo(user) {
   return [
     { type: 'kpis', items: [
       { label: 'Billed today', value: live.billed_today, format: 'money', note: `Collected today: ₹${Number(live.collected_today).toLocaleString('en-IN')}` },
-      { label: `Revenue, ${m.month} so far`, value: m.revenue, format: 'money', note: vsNote(pctChange(m.revenue, m.prev_revenue), m.prev_month), tone: pctChange(m.revenue, m.prev_revenue) < -5 ? 'bad' : '' },
-      { label: `Collected, ${m.month}`, value: bill.billed ? Math.round((bill.paid / bill.billed) * 1000) / 10 : 0, format: 'pct', note: `₹${Number(bill.paid).toLocaleString('en-IN')} of ₹${Number(bill.billed).toLocaleString('en-IN')} billed` },
+      { label: `Revenue, ${m.month.slice(0, 3)}`, value: m.revenue, format: 'money', note: vsNote(pctChange(m.revenue, m.prev_revenue), m.prev_month), delta: pctChange(m.revenue, m.prev_revenue), deltaLabel: `vs ${m.prev_month.slice(0, 3)}`, tone: pctChange(m.revenue, m.prev_revenue) < -5 ? 'bad' : '' },
+      { label: `Collected, ${m.month.slice(0, 3)}`, value: bill.billed ? Math.round((bill.paid / bill.billed) * 1000) / 10 : 0, format: 'pct', note: `₹${Number(bill.paid).toLocaleString('en-IN')} of ₹${Number(bill.billed).toLocaleString('en-IN')} billed` },
       { label: 'Awaiting payment', value: owed.v, format: 'money', note: `${owed.n} bills from the last 30 days, mostly insurer and scheme cases` },
-      { label: 'Items used, not billed', value: unbilled.n, format: 'num', note: 'Open AI findings', tone: unbilled.n ? 'warn' : '' },
-      { label: 'Claims at risk of rejection', value: claims.n, format: 'num', note: 'Open AI findings', tone: claims.n ? 'warn' : '' },
+      { label: 'Used, not billed', value: unbilled.n, format: 'num', note: 'Open AI findings', tone: unbilled.n ? 'warn' : '' },
+      { label: 'Claims at risk', value: claims.n, format: 'num', note: 'Open AI findings', tone: claims.n ? 'warn' : '' },
     ] },
     { type: 'alerts', title: 'Money at risk', items: revAlerts.rows, more: revAlerts.total > revAlerts.rows.length ? { to: '/alerts?category=revenue', label: `All ${revAlerts.total}` } : null,
       empty: 'No unbilled items or claim risks are open.' },
@@ -168,8 +168,8 @@ async function md(user) {
                               FROM alerts WHERE category='clinical' AND status IN ('open','acknowledged')`);
   return [
     { type: 'kpis', items: [
-      { label: 'Critical patient alerts', value: counts.critical, format: 'num', note: 'Open or being handled', tone: counts.critical ? 'bad' : '' },
-      { label: 'High-priority patient alerts', value: counts.high, format: 'num', note: 'Open or being handled' },
+      { label: 'Critical alerts', value: counts.critical, format: 'num', note: 'Open or being handled', tone: counts.critical ? 'bad' : '' },
+      { label: 'High-priority alerts', value: counts.high, format: 'num', note: 'Open or being handled' },
       { label: 'Not answered in time', value: esc.total, format: 'num', note: 'Moved up because nobody responded', tone: esc.total ? 'bad' : '' },
       { label: 'Patients getting worse', value: news.n, format: 'num', note: 'Early-warning score alerts' },
       { label: 'ICU beds in use', value: `${live.icu_occupied}/${live.icu_total}`, format: 'text', note: `${Math.round((live.icu_occupied / live.icu_total) * 100)}% of critical-care beds` },
@@ -233,7 +233,7 @@ async function nurse(user) {
     { type: 'kpis', items: [
       { label: 'Critical-care patients', value: cc.occupied, format: 'num', note: `${cc.total} beds in ICU, HDU, PICU and NICU` },
       { label: 'Critical-care beds free', value: cc.free, format: 'num', note: `${cleaning.length} being cleaned`, tone: cc.free < 3 ? 'warn' : '' },
-      { label: 'Early-warning score 5 or more', value: worse, format: 'num', note: 'From the latest vitals', tone: worse ? 'bad' : '' },
+      { label: 'Early warning 5+', value: worse, format: 'num', note: 'From the latest vitals', tone: worse ? 'bad' : '' },
       { label: 'Open alerts in critical care', value: alerts.total, format: 'num' },
     ] },
     { type: 'alerts', title: 'Critical care alerts', items: alerts.rows, more: alerts.total > alerts.rows.length ? { to: '/alerts', label: `All ${alerts.total}` } : null, empty: 'No critical or high alerts in critical care.' },
@@ -365,9 +365,9 @@ async function pharmacist() {
   return [
     { type: 'kpis', items: [
       { label: 'Waiting to be dispensed', value: pending, format: 'num', tone: pending > 20 ? 'warn' : '' },
-      { label: 'Prescribed despite a warning', value: flagged.n, format: 'num', note: 'Check these first', tone: flagged.n ? 'warn' : '' },
+      { label: 'Warning overridden', value: flagged.n, format: 'num', note: 'Check these first', tone: flagged.n ? 'warn' : '' },
       { label: 'Dispensed today', value: today.n, format: 'num', note: `Worth ₹${Number(today.value).toLocaleString('en-IN')}` },
-      { label: 'Medicines below reorder level', value: low.length, format: 'num', tone: low.length ? 'bad' : '' },
+      { label: 'Below reorder level', value: low.length, format: 'num', tone: low.length ? 'bad' : '' },
     ] },
     { type: 'actions', items: [{ to: '/pharmacy', label: 'Open the dispensing queue', primary: true }, { to: '/pharmacy?tab=stock', label: 'Stock' }] },
     { type: 'list', title: 'Next to dispense', items: queue.map((q) => ({ title: `${q.name} ${q.strength} ×${q.quantity}`, sub: `${q.patient}${q.ward ? ` · ${q.ward}, bed ${q.bed}` : ''}`, meta: q.warns ? 'Warning overridden' : '', at: q.ordered_at, severity: q.warns ? 'high' : null, link: '/pharmacy' })),

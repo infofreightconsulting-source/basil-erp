@@ -8,6 +8,7 @@ import { useTour } from './Tour.jsx';
 import { useLive } from './live.js';
 import { useToast } from './Toast.jsx';
 import { NotificationBell } from './Notifications.jsx';
+import { Info } from './Bits.jsx';
 import { initials } from '../util.js';
 
 export const ICONS = { home: Home, command: LayoutDashboard, briefing: Mic, alerts: BellRing, patients: Users, desk: ClipboardList, pharmacy: Pill, access: ShieldCheck, audit: ScrollText, users: UserCog };
@@ -44,9 +45,9 @@ function Sidebar({ me, mods, onNavigate, onSignOut }) {
           <LogOut className="h-4 w-4 text-ink-soft" strokeWidth={1.8} aria-hidden />Sign out
         </button>
       </div>
-      <div className="border-t border-ink-line px-4 py-3 text-[11px] leading-relaxed text-ink-faint">
-        Demo hospital with synthetic data. No real patient appears in this system.
-        <div className="mt-1">PGSN Soft Tech Private Limited, Hyderabad</div>
+      <div className="flex items-center gap-1 border-t border-ink-line px-4 py-2.5 text-[11px] text-ink-faint">
+        <span className="flex-1">Synthetic demo data</span>
+        <Info label="About this demo">A demonstration hospital with synthetic data. No real patient appears in this system. Built by PGSN Soft Tech Private Limited, Hyderabad.</Info>
       </div>
     </div>
   );

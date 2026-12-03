@@ -8,7 +8,7 @@ import {
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAutoRefresh, useLive } from '../components/live.js';
-import { SevTag, KpiCard, Loading, ErrorState, Section } from '../components/Bits.jsx';
+import { SevTag, KpiCard, Loading, ErrorState, Section, Delta } from '../components/Bits.jsx';
 import { crore, fmtNum, pct, time, ago, CATEGORY } from '../util.js';
 import { useCommandCharts, prefersReducedMotion } from '../components/useCommandCharts.js';
 import DeptBars from '../components/DeptBars.jsx';
@@ -161,12 +161,11 @@ export default function Command() {
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Section title="Every bed, right now" icon={BedDouble} action={
+        <Section title="Every bed, right now" info="Each square is one bed. Hover over a bed for its details." action={
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-soft">
             {Object.entries(BED_LABEL).map(([k, l]) => <span key={k} className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-[2px] bg-bed-${k}`} aria-hidden />{l}</span>)}
           </div>
         }>
-          <p className="mb-3 text-[12.5px] text-ink-soft">Each square is one bed. Hover over a bed to see its details.</p>
           <div className="divide-y divide-ink-line">
             {d.buildings.map((b) => (
               <div key={b.id} className="py-3 first:pt-0 last:pb-0">
@@ -181,7 +180,7 @@ export default function Command() {
         </Section>
 
         <div className="flex min-w-0 flex-col gap-5">
-          <Section title="What the AI is flagging" icon={BellRing} action={me.user.modules.includes('alerts') && <Link to="/alerts" className="text-[13px] text-brand-600 hover:underline">View all ({live.alerts_open})</Link>}>
+          <Section title="What the AI is flagging" info="The most urgent open alerts. Select one to open it." action={me.user.modules.includes('alerts') && <Link to="/alerts" className="text-[13px] text-brand-600 hover:underline">View all ({live.alerts_open})</Link>}>
             {d.alerts.length === 0 ? <p className="text-[14px] text-ink-soft">Nothing needs attention right now.</p> : (
               <ul className="-mx-4 -my-4 divide-y divide-ink-line sm:-mx-5">
                 {d.alerts.map((a) => (
@@ -193,7 +192,7 @@ export default function Command() {
                         <span className="text-xs text-ink-soft">{CATEGORY[a.category]} · {ago(a.created_at)}{a.escalated ? ' · moved up' : ''}</span>
                       </div>
                       <p className="mt-1 text-[13.5px] font-medium leading-snug">{a.title}</p>
-                      {a.why && <p className="mt-0.5 text-[13px] leading-snug text-ink-soft">{a.why}</p>}
+                      {a.why && <p className="mt-0.5 truncate text-[12.5px] leading-snug text-ink-soft" title={a.why}>{a.why}</p>}
                     </button>
                   </li>
                 ))}
@@ -201,7 +200,7 @@ export default function Command() {
             )}
           </Section>
 
-          <Section title="Live across the hospital" icon={Activity} className="flex min-h-0 flex-1 flex-col" action={<span className="num text-[13px] text-ink-soft">{fmtNum(live.events_today)} events today</span>}>
+          <Section title="Live across the hospital" info="Every event as it is recorded. New events wait above the list while you read, so it never jumps." className="flex min-h-0 flex-1 flex-col" action={<span className="num text-[13px] text-ink-soft">{fmtNum(live.events_today)} events today</span>}>
             {buffer.length > 0 && (
               <button onClick={showBuffered} className="mb-2 w-full rounded-md bg-brand-100 py-1 text-[12.5px] font-medium text-brand-700">{buffer.length} new {buffer.length === 1 ? 'event' : 'events'} · show</button>
             )}
@@ -225,17 +224,17 @@ export default function Command() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <Section title="Outpatients by department today" icon={Stethoscope} action={badge}>
+        <Section title="Outpatients by department today" info="Patients registered today, seen or waiting, excluding no-shows. Hover over a bar for waiting, in consultation and completed. Counts start again at midnight IST." action={badge}>
           {!charts.data ? (charts.error ? <ErrorState message={charts.error} onRetry={charts.refresh} /> : <Loading rows={4} />)
             : <DeptBars departments={charts.data.departments} />}
         </Section>
-        <Section title="Last 30 days: revenue and outpatient visits" icon={IndianRupee} action={badge}>
+        <Section title="Last 30 days: revenue and outpatient visits" info={cmp ? `The last bar is today so far (dashed outline) and grows as bills are raised and visits registered. Yesterday (${shortDay(cmp.yesterday.day)}) is compared with the average of the ${cmp.avg7.days} days before it (${shortDay(cmp.avg7.from_day)}–${shortDay(cmp.avg7.to_day)}).` : null} action={badge}>
           {cmp && (
-            <p className="-mt-1 mb-3 text-[13px] text-ink-soft">
-              Yesterday ({shortDay(cmp.yesterday.day)}): revenue {crore(cmp.yesterday.revenue)} <span className="font-semibold text-ink">{signed(change(cmp.yesterday.revenue, cmp.avg7.revenue))}</span>,
-              {' '}outpatients {fmtNum(cmp.yesterday.op_visits)} <span className="font-semibold text-ink">{signed(change(cmp.yesterday.op_visits, cmp.avg7.op_visits))}</span>
-              {' '}against the average of the {cmp.avg7.days} days before it ({shortDay(cmp.avg7.from_day)}–{shortDay(cmp.avg7.to_day)}).
-            </p>
+            <div className="-mt-1 mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-ink-soft">
+              <span>Yesterday revenue <span className="num font-medium text-ink">{crore(cmp.yesterday.revenue)}</span> <Delta value={change(cmp.yesterday.revenue, cmp.avg7.revenue)} /></span>
+              <span>Outpatients <span className="num font-medium text-ink">{fmtNum(cmp.yesterday.op_visits)}</span> <Delta value={change(cmp.yesterday.op_visits, cmp.avg7.op_visits)} /></span>
+              <span>vs previous 7 days</span>
+            </div>
           )}
           <div className="h-80">
             {!charts.data ? (charts.error ? <ErrorState message={charts.error} onRetry={charts.refresh} /> : <Loading rows={4} />) : (
@@ -255,7 +254,6 @@ export default function Command() {
               </ResponsiveContainer>
             )}
           </div>
-          <p className="mt-2 text-xs text-ink-soft">The last bar is today so far (dashed outline). It grows as bills are raised and visits are registered, and becomes a full day at midnight IST.</p>
         </Section>
       </div>
     </div>

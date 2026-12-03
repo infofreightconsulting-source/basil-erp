@@ -91,8 +91,7 @@ export default function DeptBars({ departments, limit = 12 }) {
         {ticks.map((t) => <span key={t} className="num absolute top-1 -translate-x-1/2 text-xs text-ink-soft" style={{ left: `${(t / max) * 100}%` }}>{fmtNum(t)}</span>)}
       </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-soft">
-        <span>Patients registered today (seen or waiting), excluding no-shows. Resets at midnight IST.</span>
+      <div className="mt-2 flex flex-wrap items-center justify-end gap-2 text-[12px] text-ink-soft">
         {departments.length > limit && (
           <button type="button" className="text-brand-600 hover:underline" onClick={() => setAll((v) => !v)} aria-expanded={all}>
             {all ? `Show top ${limit}` : `Show all ${departments.length} departments`}

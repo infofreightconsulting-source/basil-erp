@@ -80,7 +80,7 @@ export function NotificationItem({ n, onOpen, onAck, acking, compact, selectable
         <button type="button" onClick={() => onOpen(n)} className="block w-full text-left focus:outline-none" aria-label={`${unread ? 'Unread. ' : ''}${PRIORITY_LABEL[n.priority]} priority. ${n.title}`}>
           <span className="absolute inset-0" aria-hidden />
           <span className={`block text-[13.5px] leading-snug ${unread ? 'font-semibold text-ink' : 'text-ink'}`}>{n.title}</span>
-          {n.body && <span className={`mt-0.5 block text-[12.5px] leading-snug text-ink-soft ${compact ? 'line-clamp-2' : ''}`}>{n.body}</span>}
+          {n.body && <span className={`mt-0.5 block text-[12.5px] leading-snug text-ink-soft ${compact ? 'line-clamp-1' : 'line-clamp-2'}`} title={n.body}>{n.body}</span>}
         </button>
         <div className="relative mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-soft">
           <span className={`chip ${sev.pill}`}>{PRIORITY_LABEL[n.priority]}</span>

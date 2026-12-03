@@ -4,7 +4,7 @@ import { ArrowLeft, FlaskConical, HeartPulse, NotebookPen, LogOut as LeaveIcon, 
 import { api, getPatientReport } from '../api.js';
 import { useLive } from '../components/live.js';
 import { useToast } from '../components/Toast.jsx';
-import { Loading, ErrorState, Modal, Field } from '../components/Bits.jsx';
+import { Loading, ErrorState, Modal, Field, Info } from '../components/Bits.jsx';
 import PatientReport from '../components/PatientReport.jsx';
 import { dateTime, ago, SEV } from '../util.js';
 
@@ -27,7 +27,7 @@ function OrderTests({ patientId, onClose, onSaved }) {
   };
   return (
     <Modal title="Order laboratory tests" onClose={onClose} footer={<>
-      <span className="mr-auto text-[12.5px] text-ink-soft">{pick.length ? `${pick.length} selected · ${money(total)} added to the bill` : 'Nothing selected'}</span>
+      <span className="mr-auto flex items-center gap-1 text-[12.5px] text-ink-soft">{pick.length ? `${pick.length} selected · ${money(total)} added to the bill` : 'Nothing selected'}<Info label="Where results come from">In this demo a simulated laboratory analyser returns results in one to two minutes. In a hospital, results arrive from the lab system.</Info></span>
       <button className="btn btn-line" onClick={onClose}>Cancel</button>
       <button className="btn btn-primary" disabled={!pick.length || busy} onClick={save}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Send to laboratory</button>
     </>}>
@@ -44,7 +44,7 @@ function OrderTests({ patientId, onClose, onSaved }) {
               </label></li>
             ))}
           </ul>
-          <p className="mt-2 text-[11.5px] text-ink-faint">Demo: a simulated laboratory analyser returns results in about one to two minutes (in a hospital, results arrive from the lab system).</p>
+
         </>
       )}
     </Modal>
@@ -151,6 +151,7 @@ function RecordVitals({ patientId, onClose, onSaved }) {
   const num = (k, label, unit) => <Field label={`${label}${unit ? ` (${unit})` : ''}`}><input className="input h-9" inputMode="decimal" value={v[k]} onChange={set(k)} /></Field>;
   return (
     <Modal title="Record vitals" onClose={onClose} footer={<>
+      <span className="mr-auto"><Info label="What happens next">Basil calculates the NEWS2 early warning score and alerts the team if it is 5 or more.</Info></span>
       <button className="btn btn-line" onClick={onClose}>Cancel</button>
       <button className="btn btn-primary" disabled={busy || Object.entries(v).some(([k, x]) => k !== 'consciousness' && x === '')} onClick={save}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Save vitals</button>
     </>}>
@@ -163,7 +164,7 @@ function RecordVitals({ patientId, onClose, onSaved }) {
           </select>
         </Field>
       </div>
-      <p className="mt-3 text-[11.5px] text-ink-faint">Basil calculates the NEWS2 early warning score and alerts the team if it is 5 or more.</p>
+
     </Modal>
   );
 }
@@ -195,7 +196,8 @@ function PlanDischarge({ admission, onClose, onSaved }) {
     catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   return (
-    <Modal wide title="Plan discharge and write the summary" onClose={onClose} footer={<><button className="btn btn-line" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy || f.diagnosis.length < 3 || f.treatment.length < 3} onClick={save}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Plan discharge</button></>}>
+    <Modal wide title="Plan discharge and write the summary" onClose={onClose} footer={<>
+      <span className="mr-auto"><Info label="What Basil checks">Before the patient leaves, Basil checks for open alerts, results still awaited and results still out of range, and tells you if it finds any.</Info></span><button className="btn btn-line" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy || f.diagnosis.length < 3 || f.treatment.length < 3} onClick={save}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Plan discharge</button></>}>
       <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
         <Field label="Final diagnosis"><input className="input h-9" value={f.diagnosis} onChange={set('diagnosis')} /></Field>
         <Field label="ICD-10 code" hint="Insurers ask for it"><input className="input h-9" value={f.icd10} onChange={set('icd10')} placeholder="e.g. N17.9" /></Field>
@@ -204,7 +206,7 @@ function PlanDischarge({ admission, onClose, onSaved }) {
         <Field label="Advice to the patient"><textarea className="input h-16 py-2" value={f.advice} onChange={set('advice')} /></Field>
         <Field label="Follow-up"><textarea className="input h-16 py-2" value={f.followUp} onChange={set('followUp')} placeholder="e.g. Nephrology clinic in 1 week" /></Field>
       </div>
-      <p className="mt-3 text-[11.5px] text-ink-faint">Before the patient leaves, Basil checks for open alerts, results still awaited and results still out of range, and tells you if it finds any.</p>
+
     </Modal>
   );
 }

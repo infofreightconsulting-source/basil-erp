@@ -1,5 +1,6 @@
-import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react';
-import { AlertCircle, RotateCw, X } from 'lucide-react';
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertCircle, RotateCw, X, Info as InfoIcon, TrendingUp, TrendingDown } from 'lucide-react';
 import { SEV } from '../util.js';
 
 // Severity is always shown as words plus colour, never colour alone.
@@ -19,26 +20,80 @@ export function StatusTag({ status }) {
   return <span className={`chip ${cls}`}>{label}</span>;
 }
 
+
+// Extra explanation kept out of the way: a small (i) that opens on hover, keyboard focus or tap.
+// The popover is placed on the page itself, so a card's edges never cut it off.
+export function Info({ children, label = 'More information', className = '' }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null);
+  const btn = useRef(null);
+  const id = useId();
+  const timer = useRef(null);
+  const place = () => {
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    const w = Math.min(300, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+    const below = r.bottom + 8 + 160 < window.innerHeight;
+    setPos({ left, width: w, top: below ? r.bottom + 6 : undefined, bottom: below ? undefined : window.innerHeight - r.top + 6 });
+  };
+  const show = () => { clearTimeout(timer.current); place(); setOpen(true); };
+  const hide = () => { timer.current = setTimeout(() => setOpen(false), 120); };
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onScroll = () => setOpen(false);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => { document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll, true); };
+  }, [open]);
+  if (!children) return null;
+  return (
+    <>
+      <button ref={btn} type="button" aria-label={label} aria-describedby={open ? id : undefined} aria-expanded={open}
+        onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onClick={(e) => { e.stopPropagation(); e.preventDefault(); if (open) setOpen(false); else show(); }}
+        className={`inline-grid h-5 w-5 shrink-0 place-items-center rounded-full align-middle text-ink-faint hover:text-ink focus-visible:text-ink ${className}`}>
+        <InfoIcon className="h-[15px] w-[15px]" strokeWidth={1.8} aria-hidden />
+      </button>
+      {open && pos && createPortal(
+        <div id={id} role="tooltip" onMouseEnter={show} onMouseLeave={hide}
+          className="fixed z-[80] rounded-lg bg-white px-3 py-2 text-[12.5px] font-normal leading-relaxed text-ink shadow-pop"
+          style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom }}>
+          {children}
+        </div>, document.body)}
+    </>
+  );
+}
+
+// A change against a comparison period, as a small arrow and percentage.
+export function Delta({ value, goodWhenUp = true, label }) {
+  if (value == null || Number.isNaN(Number(value))) return null;
+  const up = Number(value) >= 0;
+  const good = up === goodWhenUp;
+  const Icon = up ? TrendingUp : TrendingDown;
+  return (
+    <span className={`inline-flex items-center gap-0.5 text-[12px] font-medium ${Math.abs(value) < 0.5 ? 'text-ink-soft' : good ? 'text-sev-ok' : 'text-sev-critical'}`}>
+      <Icon className="h-3.5 w-3.5" aria-hidden />{up ? '+' : '−'}{Math.abs(Number(value)).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%{label && <span className="ml-1 font-normal text-ink-soft">{label}</span>}
+    </span>
+  );
+}
+
 export function PageHead({ title, sub, children }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 pb-5">
-      <div className="min-w-0">
-        <h1 className="text-[24px] font-semibold leading-tight text-ink">{title}</h1>
-        {sub && <p className="mt-1 max-w-3xl text-[13.5px] text-ink-soft">{sub}</p>}
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-3 pb-5">
+      <h1 className="flex items-center gap-1.5 text-[24px] font-semibold leading-tight text-ink">{title}{sub && <Info label={`About ${title}`}>{sub}</Info>}</h1>
       {children}
     </div>
   );
 }
 
-// A figure with its label. No decorative icon tiles: the number is the point.
-// (icon and tint are accepted for compatibility and ignored.)
-export function KpiCard({ label, value, unit, note, tone = '' }) {
+// A figure with its label. The number and its trend stay visible; the explanation sits behind (i).
+export function KpiCard({ label, value, unit, note, tone = '', delta, deltaLabel, goodWhenUp = true }) {
   return (
     <div className="card min-w-0 px-4 py-3.5">
-      <div className="text-[12.5px] text-ink-soft">{label}</div>
+      <div className="flex items-center justify-between gap-1 text-[12.5px] text-ink-soft"><span className="truncate">{label}</span>{note && <Info label={`About ${label}`}>{note}</Info>}</div>
       <div className={`num mt-1 text-[26px] font-semibold leading-none tracking-tight ${tone || 'text-ink'}`}>{value}{unit && <span className="ml-1 text-[13px] font-normal text-ink-soft">{unit}</span>}</div>
-      {note && <div className="mt-1.5 text-[12px] leading-snug text-ink-soft">{note}</div>}
+      {delta != null && <div className="mt-1.5"><Delta value={delta} label={deltaLabel} goodWhenUp={goodWhenUp} /></div>}
     </div>
   );
 }
@@ -69,12 +124,12 @@ export function ErrorState({ message, onRetry }) {
   );
 }
 
-export function Section({ title, action, children, className = '' }) {
+export function Section({ title, info, action, children, className = '' }) {
   return (
     <section className={`card ${className}`}>
       {(title || action) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-line px-4 py-3 sm:px-5">
-          <h2 className="h-section">{title}</h2>
+          <h2 className="h-section flex items-center gap-1.5">{title}{info && <Info label={`About ${title}`}>{info}</Info>}</h2>
           {action}
         </div>
       )}

@@ -3,7 +3,7 @@ import { Fragment } from 'react';
 import { Search, ShieldCheck, ShieldAlert, Lock, DoorOpen, Ban, LogIn, ChevronDown, X, Radio, Building2 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutoRefresh, useLive, useSocketStatus } from '../components/live.js';
-import { KpiCard, Loading, ErrorState, Empty, Section } from '../components/Bits.jsx';
+import { KpiCard, Loading, ErrorState, Empty, Section, Info } from '../components/Bits.jsx';
 import { dateTime, time, fmtNum } from '../util.js';
 
 const LEVEL = {
@@ -189,8 +189,7 @@ export default function Access() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[24px] font-semibold leading-tight">Access & security</h1>
-        <p className="mt-1 max-w-3xl text-[13.5px] text-ink-soft">Who may enter each area comes from their role. Every door event is recorded and watched by the AI. Permissions cannot be changed from this page.</p>
+        <h1 className="flex items-center gap-1.5 text-[24px] font-semibold leading-tight">Access & security<Info label="About access and security">Who may enter each area comes from their role. Every door event is recorded and watched by the AI. Permissions cannot be changed from this page.</Info></h1>
       </div>
 
       <div className="grid grid-cols-2 gap-3 min-[900px]:grid-cols-3 2xl:grid-cols-6">

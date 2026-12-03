@@ -4,7 +4,7 @@ import { Search, X, ChevronDown, ShieldAlert, Wrench, IndianRupee, Loader2, File
 import { api, getPatientReport } from '../api.js';
 import { useAutoRefresh, useSocketStatus, alertsChanged } from '../components/live.js';
 import { useToast } from '../components/Toast.jsx';
-import { SevTag, StatusTag, Empty, Loading, ErrorState } from '../components/Bits.jsx';
+import { SevTag, StatusTag, Empty, Loading, ErrorState, Info } from '../components/Bits.jsx';
 import PatientReport, { LabTable, VitalsChart } from '../components/PatientReport.jsx';
 import { ago, dateTime, time, CATEGORY, SEV, initials, minsBetween, duration } from '../util.js';
 
@@ -148,7 +148,7 @@ function AlertCard({ group, tab, startOpen, onAct, busyId }) {
             <span className="text-[12px] text-ink-soft">{tab === 'resolved' && top.closed_at ? `Resolved ${ago(top.closed_at)}${top.closed_by ? ` by ${top.closed_by}` : ''}` : ago(top.created_at)}</span>
           </div>
           <p className="mt-1.5 text-[13.5px] font-medium leading-snug">{top.title}</p>
-          {!open && top.why && <p className="mt-0.5 text-[13px] text-ink-soft">{top.why}</p>}
+          
           {top.escalated && top.status === 'open' && <p className="mt-1 text-[12.5px] text-sev-critical">Moved up: nobody responded in time</p>}
         </div>
         <button className="btn btn-line shrink-0" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
@@ -240,11 +240,10 @@ export default function Alerts() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[24px] font-semibold leading-tight">AI alerts</h1>
+          <h1 className="flex items-center gap-1.5 text-[24px] font-semibold leading-tight">AI alerts<Info label="About AI alerts">Most urgent first. Each alert says what happened, why it matters, what to do and who has it. Select an alert to see its details and the patient report.</Info></h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[13.5px] text-ink-soft">
             <span className={`inline-flex items-center gap-1.5 ${connected ? 'text-ink' : 'text-sev-high'}`}><span className={`h-[7px] w-[7px] rounded-full ${connected ? 'bg-sev-ok' : 'bg-sev-highDot'}`} aria-hidden />{connected ? 'Live' : 'Reconnecting…'}</span>
             {data && <span>Updated {time(data.updated)}</span>}
-            <span>Most urgent first. Each alert says what happened, why it matters and what to do.</span>
           </p>
         </div>
         <div className="seg" aria-label="Open alerts by severity">
@@ -309,8 +308,7 @@ export default function Alerts() {
         </div>
 
         <aside className="card card-pad h-fit">
-          <h2 className="h-section">AI Alert Effectiveness</h2>
-          <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">Last 30 days: how often staff acted on each kind of alert, and how fast. This measures usefulness to staff, not diagnostic accuracy.</p>
+          <h2 className="h-section flex items-center gap-1.5">AI Alert Effectiveness<Info label="About AI Alert Effectiveness">Last 30 days: how often staff acted on each kind of alert, and how fast. This measures usefulness to staff, not diagnostic accuracy.</Info></h2>
           <ul className="mt-4 space-y-3.5">
             {learning?.rules.map((r) => {
               const useful = r.total ? Math.round((r.acted / r.total) * 100) : 0;

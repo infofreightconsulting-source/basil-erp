@@ -4,7 +4,7 @@ import { Check, AlertTriangle, Loader2, Search, Printer } from 'lucide-react';
 import { api } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import { useAutoRefresh } from '../components/live.js';
-import { PageHead, Field, Loading, ErrorState, Empty } from '../components/Bits.jsx';
+import { PageHead, Field, Loading, ErrorState, Empty, Info } from '../components/Bits.jsx';
 import { dateTime, fmtNum } from '../util.js';
 
 const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -119,6 +119,7 @@ function Register({ opts, onAdmit }) {
         {error && <p className="rounded-md bg-[#FDECEE] px-3 py-2 text-[13px] text-sev-critical" role="alert">{error}</p>}
         <div className="flex gap-2">
           <button className="btn btn-primary" disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Register patient</button>
+          <Info label="About the duplicate check">Before saving, Basil checks for an existing record with the same mobile number, or the same name and date of birth, so one patient keeps one history.</Info>
           <button type="button" className="btn btn-ghost" onClick={() => { setF(BLANK); setDups(null); setError(''); }}>Clear</button>
         </div>
       </div>
@@ -138,12 +139,7 @@ function Register({ opts, onAdmit }) {
             </ul>
             <button type="button" className="btn btn-ghost mt-2 px-0 text-[12.5px] text-brand-600" onClick={() => submit(true)} disabled={busy}>None of these — register as a new patient</button>
           </div>
-        ) : (
-          <div className="card p-4 text-[12.5px] text-ink-soft">
-            <p className="font-medium text-ink">Before saving</p>
-            <p className="mt-1">Basil checks for an existing record with the same mobile number, or the same name and date of birth, so one patient keeps one history.</p>
-          </div>
-        )}
+        ) : null}
       </aside>
     </form>
   );
@@ -291,7 +287,7 @@ function BillPanel({ id, onChange }) {
           <div className="text-[12.5px]"><span className="text-ink-soft">Discharge summary by {d.summary.author_name}: </span>{d.summary.body.diagnosis}{d.summary.body.icd10 ? ` (${d.summary.body.icd10})` : ''}</div>
         )}
         <table className="w-full text-[13px]">
-          <thead className="table-head border-b border-ink-line"><tr><th className="pl-0">{b ? `Bill ${b.bill_no}` : 'Charges so far (not yet billed)'}</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="pr-0 text-right">Amount</th></tr></thead>
+          <thead className="table-head border-b border-ink-line"><tr><th className="pl-0"><span className="inline-flex items-center gap-1">{b ? `Bill ${b.bill_no}` : 'Charges so far (not yet billed)'}{!b && <Info label="How charges are counted">Bed, visits and nursing are counted per day started ({d.preview.days} {d.preview.days === 1 ? 'day' : 'days'} so far). Medicines appear once pharmacy has dispensed them.</Info>}</span></th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="pr-0 text-right">Amount</th></tr></thead>
           <tbody className="divide-y divide-ink-line">
             {items.map((i, k) => <tr key={k}><td className="py-1.5">{i.label}</td><td className="num py-1.5 text-right">{Number(i.qty)}</td><td className="num py-1.5 text-right">{money(i.rate)}</td><td className="num py-1.5 text-right">{money(i.amount)}</td></tr>)}
           </tbody>
@@ -300,7 +296,7 @@ function BillPanel({ id, onChange }) {
             {b && <tr><td colSpan={3}>{credit ? 'To be claimed from payer' : 'Balance due'}</td><td className={`num text-right ${due > 0 && !credit ? 'text-sev-critical' : ''}`}>{money(due)}</td></tr>}
           </tfoot>
         </table>
-        {!b && <p className="text-[12px] text-ink-soft">Bed, visits and nursing are counted per day started ({d.preview.days} {d.preview.days === 1 ? 'day' : 'days'} so far). Medicines appear once pharmacy has dispensed them.</p>}
+
         {b?.payments.length > 0 && <ul className="text-[12.5px] text-ink-soft">{b.payments.map((p, k) => <li key={k}>{money(p.amount)} by {p.mode.toUpperCase()}{p.reference ? ` (${p.reference})` : ''} · {dateTime(p.received_at)}</li>)}</ul>}
 
         {a.stage === 'admitted' && <p className="text-[12.5px] text-ink-soft">The final bill can be raised once {a.doctor} plans the discharge.</p>}
