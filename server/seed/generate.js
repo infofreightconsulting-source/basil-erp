@@ -432,6 +432,13 @@ export async function generate(client, opts = {}) {
   const daily = [];
   const deptDaily = [];
   const opdTotal = opdDepts.reduce((s, d) => s + d.daily, 0);
+  // Departments without a clinic (ICU, pharmacy, laboratory, imaging) earn a share of revenue too. Their
+  // share in the modelled history is taken from the detailed days, so older months split the same way.
+  const recDays = Object.values(recBills);
+  const recTotal = recDays.reduce((s, t) => s + t.amount, 0) || 1;
+  const otherShare = {};
+  for (const t of recDays) for (const [id, v] of Object.entries(t.dept)) if (!opdDepts.some((d) => d.id === Number(id))) otherShare[id] = (otherShare[id] || 0) + v / recTotal;
+  const otherTotal = Object.values(otherShare).reduce((s, x) => s + x, 0);
   for (let off = -HISTORY_DAYS; off <= -1; off++) {
     const dow = istDow(off);
     const trend = 1 + (off + HISTORY_DAYS) * 0.0006;
@@ -459,11 +466,15 @@ export async function generate(client, opts = {}) {
     for (const d of opdDepts) {
       const share = d.daily / opdTotal;
       const mOp = Math.round(op * share * r.float(0.9, 1.1));
-      const mRev = Math.round(revenue * share * r.float(0.8, 1.2));
+      const mRev = Math.round(revenue * (1 - otherTotal) * share * r.float(0.8, 1.2));
       deptDaily.push(rec
         ? [dayKey, d.id, recVisits[dayKey]?.[d.id] || 0, rec.dept[d.id] || 0]
         : [dayKey, d.id, mOp, mRev]);
     }
+    // On days with real bills, departments without a clinic (ICU, pharmacy, laboratory, imaging) get their
+    // own rows too, so the department figures add up to the day's revenue.
+    if (rec) { for (const id of Object.keys(rec.dept)) if (!opdDepts.some((d) => d.id === Number(id))) deptDaily.push([dayKey, Number(id), 0, rec.dept[id]]); }
+    else for (const [id, sh] of Object.entries(otherShare)) deptDaily.push([dayKey, Number(id), 0, Math.round(revenue * sh)]);
   }
   await bulkInsert(client, 'daily_stats', ['day', 'op_visits', 'er_visits', 'admissions', 'discharges', 'surgeries', 'occupancy_pct', 'revenue', 'collections', 'claims_submitted', 'claims_rejected', 'avg_op_wait_min', 'ot_delays'], daily);
   await bulkInsert(client, 'dept_daily', ['day', 'department_id', 'op_visits', 'revenue'], deptDaily);

@@ -92,7 +92,7 @@ export async function closeFinishedDays() {
        SELECT $1::date, d.id,
               (SELECT count(*) FROM op_visits v WHERE v.department_id=d.id AND v.visit_at >= ${s} AND v.visit_at < ${e} AND v.status <> 'no_show'),
               (SELECT COALESCE(sum(amount),0) FROM bills b WHERE b.department_id=d.id AND b.created_at >= ${s} AND b.created_at < ${e})
-         FROM departments d WHERE d.has_opd
+         FROM departments d
        ON CONFLICT DO NOTHING`, [day],
     );
     closed.push(row);
@@ -103,7 +103,19 @@ export async function closeFinishedDays() {
 
 let timer = null;
 let lastDay = istDateStr();
+// Days closed before every department was included (ICU, pharmacy, laboratory) get their missing rows
+// from the bills, so department figures add up to the hospital total.
+export async function repairDeptDaily() {
+  await q(`INSERT INTO dept_daily (day, department_id, op_visits, revenue)
+    SELECT s.day, d.id, 0, (SELECT COALESCE(sum(amount),0) FROM bills b WHERE b.department_id=d.id
+        AND b.created_at >= (s.day::timestamp AT TIME ZONE 'Asia/Kolkata') AND b.created_at < ((s.day + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'))
+      FROM daily_stats s CROSS JOIN departments d WHERE NOT d.has_opd
+        AND s.day >= (SELECT (min(created_at) AT TIME ZONE 'Asia/Kolkata')::date FROM bills) AND s.day < (now() AT TIME ZONE 'Asia/Kolkata')::date
+    ON CONFLICT DO NOTHING`);
+}
+
 export function startDayRollover() {
+  repairDeptDaily().catch((e) => console.error('[stats] repair', e.message));
   closeFinishedDays().catch((e) => console.error('[stats] close days', e.message));
   timer = setInterval(() => {
     const today = istDateStr();

@@ -8,6 +8,7 @@ Product: AI-first hospital ERP for large hospitals, by PGSN Soft Tech Private Li
 - **Everything goes through the event stream** (`emitEvent` in server/events.js). The AI monitor subscribes to it. Do not write side channels.
 - **AI flags, humans decide.** Alerts must explain why (values, trend, context), name who it was sent to, and escalate if not acknowledged. Avoid alert fatigue: dedupe, rank, route to one person.
 - **Every patient-record view and every action is audited** (server/audit.js).
+- **Ask Basil answers only from records, within the asker's role** (server/assistant). Add a question type by adding a handler that checks access first and cites its source. No outside AI service.
 - **Time is IST.** Use server/lib/time.js; never assume the server's zone.
 - **Each hospital is isolated**: one database per hospital, no pooling.
 

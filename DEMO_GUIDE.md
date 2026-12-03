@@ -64,3 +64,22 @@ The demo runs on Render's free plan, which sleeps after about 15 minutes with no
 - **Screen says "Starting up…":** the server is waking; wait 20 seconds.
 - **Numbers look stale:** reset the demo (step 1).
 - **No sound on the briefing:** the text still highlights line by line; check the laptop volume, or use Chrome.
+
+## Ask Basil (chat on every screen)
+
+Press **Ask Basil** at the bottom right, or Ctrl/Cmd + K. It answers in plain words from this hospital's own records, as they are at that moment, within what the signed-in role can see. It runs on Basil's own server: no outside AI service is used, and nothing leaves the hospital.
+
+Good questions to show:
+- CEO: "How is revenue this month?", "Why is revenue up?", "Bed occupancy now", "What has been escalated to me?"
+- CFO: "Collections this month", "Bill for <patient name>", "How much does BSL… owe?"
+- Doctor: "Tell me about <UHID>", then "What is his potassium?" and "And his medicines?" (it remembers the patient), "Latest potassium for my patients"
+- Nurse: "Who has a high early warning score?", "Free ICU beds"
+- Reception: "Bills waiting to be raised", "Who is waiting in cardiology?", "Find Lakshmi"
+- Pharmacy: "Low stock medicines", "Stock of enoxaparin"
+- Security / CIO: "Door exceptions today", "Failed sign-ins today"
+
+What to point out:
+- Ask a doctor's account "revenue today" or a nurse's account "bill for …": it declines, because those roles can't open those screens.
+- Several patients with the same name: it asks which one.
+- Every answer says where the figures came from and when. Every question is in the audit trail, and a patient looked up through the chat counts as a record view.
+- It is not a general chatbot. It does not invent answers; if it can't match the question, it says so and suggests what it can answer. A self-hosted open-source language model can be added later on the hospital's own server to handle freer wording, using the same permission checks.

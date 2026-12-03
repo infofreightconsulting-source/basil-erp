@@ -8,6 +8,7 @@ import { useTour } from './Tour.jsx';
 import { useLive } from './live.js';
 import { useToast } from './Toast.jsx';
 import { NotificationBell } from './Notifications.jsx';
+import AskBasil from './AskBasil.jsx';
 import { Info } from './Bits.jsx';
 import { initials } from '../util.js';
 
@@ -123,9 +124,10 @@ export default function Shell({ children }) {
         <main className={`min-h-0 flex-1 overflow-y-auto ${tour?.active ? 'pb-44' : ''}`} id="main">
           {resetting
             ? <div className="grid h-full place-items-center text-ink-soft">Resetting the demo hospital…</div>
-            : <div className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">{children}</div>}
+            : <div className="mx-auto w-full max-w-[1440px] px-4 py-5 pb-20 sm:px-6 lg:px-8 lg:py-6 lg:pb-20">{children}</div>}
         </main>
       </div>
+      <AskBasil />
     </div>
   );
 }
