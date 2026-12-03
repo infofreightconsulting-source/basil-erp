@@ -350,11 +350,37 @@ async function admin(user) {
   ];
 }
 
-const VIEWS = { ceo, cfo, coo, md, doctor, nurse, cio, security, reception, admin };
+
+async function pharmacist() {
+  const [queue, low, today, flagged] = await Promise.all([
+    many(`SELECT m.id, d.name, d.strength, m.quantity, m.ordered_at, p.name AS patient, w.name AS ward, b.code AS bed, jsonb_array_length(m.warnings) AS warns
+            FROM medication_orders m JOIN drugs d ON d.code=m.drug_code JOIN patients p ON p.id=m.patient_id
+            LEFT JOIN admissions a ON a.id=m.admission_id LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id
+           WHERE m.status='pending' ORDER BY (jsonb_array_length(m.warnings) > 0) DESC, m.ordered_at LIMIT 8`),
+    many(`SELECT name, strength, stock, reorder_level FROM drugs WHERE stock <= reorder_level ORDER BY stock::float / GREATEST(reorder_level,1), name LIMIT 8`),
+    one(`SELECT count(*)::int AS n, COALESCE(sum(dispensed_qty * unit_price),0)::bigint AS value FROM medication_orders WHERE dispensed_at >= ${TODAY}`),
+    one(`SELECT count(*)::int AS n FROM medication_orders WHERE status='pending' AND jsonb_array_length(warnings) > 0`),
+  ]);
+  const pending = (await one(`SELECT count(*)::int AS n FROM medication_orders WHERE status='pending'`)).n;
+  return [
+    { type: 'kpis', items: [
+      { label: 'Waiting to be dispensed', value: pending, format: 'num', tone: pending > 20 ? 'warn' : '' },
+      { label: 'Prescribed despite a warning', value: flagged.n, format: 'num', note: 'Check these first', tone: flagged.n ? 'warn' : '' },
+      { label: 'Dispensed today', value: today.n, format: 'num', note: `Worth ₹${Number(today.value).toLocaleString('en-IN')}` },
+      { label: 'Medicines below reorder level', value: low.length, format: 'num', tone: low.length ? 'bad' : '' },
+    ] },
+    { type: 'actions', items: [{ to: '/pharmacy', label: 'Open the dispensing queue', primary: true }, { to: '/pharmacy?tab=stock', label: 'Stock' }] },
+    { type: 'list', title: 'Next to dispense', items: queue.map((q) => ({ title: `${q.name} ${q.strength} ×${q.quantity}`, sub: `${q.patient}${q.ward ? ` · ${q.ward}, bed ${q.bed}` : ''}`, meta: q.warns ? 'Warning overridden' : '', at: q.ordered_at, severity: q.warns ? 'high' : null, link: '/pharmacy' })),
+      more: pending > queue.length ? { to: '/pharmacy', label: `All ${pending}` } : null, empty: 'Nothing waiting. New prescriptions appear here as doctors write them.' },
+    { type: 'list', title: 'Running low', items: low.map((d) => ({ title: `${d.name} ${d.strength}`, sub: `${d.stock} left · reorder at ${d.reorder_level}`, severity: d.stock === 0 ? 'critical' : 'high', link: '/pharmacy?tab=stock' })), empty: 'Every medicine is above its reorder level.' },
+  ];
+}
+
+const VIEWS = { ceo, cfo, coo, md, doctor, nurse, cio, security, reception, admin, pharmacist };
 const TITLES = {
   ceo: 'How the hospital is doing', cfo: 'Money in, money at risk', coo: 'How the hospital is running right now', md: 'Patient safety right now',
   doctor: 'Your patients today', nurse: 'Critical care right now', cio: 'Systems and sign-in security', security: 'Doors and restricted areas today',
-  reception: 'Front office today', admin: 'System administration',
+  reception: 'Front office today', admin: 'System administration', pharmacist: 'Pharmacy today',
 };
 
 export async function homeFor(user) {

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useNavigate } from 'react-router-dom';
 import {
   Bell, Settings, HeartPulse, BedDouble, CalendarCheck, FlaskConical, IndianRupee, Wrench, ShieldAlert, KeyRound, TrendingUp, Server,
-  CheckCheck, Loader2, X,
+  CheckCheck, Loader2, X, Pill,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useLive, useSocketStatus, alertsChanged } from './live.js';
@@ -21,6 +21,7 @@ export const NOTIF_CATEGORY = {
   login: ['Sign-in security', KeyRound, 'bg-rose-50 text-rose-700'],
   business: ['Business performance', TrendingUp, 'bg-sky-50 text-sky-700'],
   system: ['System', Server, 'bg-slate-100 text-slate-700'],
+  pharmacy: ['Pharmacy and stock', Pill, 'bg-emerald-50 text-emerald-700'],
 };
 export const PRIORITY_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', info: 'Informational' };
 

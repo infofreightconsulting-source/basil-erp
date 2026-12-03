@@ -19,6 +19,9 @@ const EVENT_STATUS = {
   'op.checkin': ['Checked in', 'text-brand-700'], 'lab.result': ['Resulted', 'text-brand-700'], 'vitals.recorded': ['Recorded', 'text-brand-700'],
   'er.arrival': ['Arrived', 'text-sev-high'], 'ip.discharge': ['Discharged', 'text-sev-ok'], 'ip.admit': ['Admitted', 'text-brand-700'],
   'bed.ready': ['Ready', 'text-sev-ok'], 'ot.started': ['Started', 'text-brand-700'], 'ot.completed': ['Completed', 'text-sev-ok'],
+  'med.prescribed': ['Prescribed', 'text-brand-700'], 'med.dispensed': ['Dispensed', 'text-sev-ok'], 'stock.low': ['Low stock', 'text-sev-high'],
+  'bill.finalised': ['Billed', 'text-brand-700'], 'bill.payment': ['Paid', 'text-sev-ok'], 'patient.registered': ['Registered', 'text-brand-700'],
+  'lab.ordered': ['Ordered', 'text-brand-700'], 'lab.collected': ['Collected', 'text-brand-700'], 'ip.discharge_planned': ['Discharge planned', 'text-brand-700'],
   'op.called': ['Called in', 'text-brand-700'], 'op.completed': ['Completed', 'text-sev-ok'], 'day.closed': ['Day closed', 'text-ink-soft'],
   'door.granted': ['Granted', 'text-sev-ok'], 'door.denied': ['Denied', 'text-sev-critical'], 'door.held_open': ['Held open', 'text-sev-high'],
 };

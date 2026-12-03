@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, FlaskConical, HeartPulse, NotebookPen, LogOut as LeaveIcon, BedDouble, Receipt, Loader2 } from 'lucide-react';
+import { ArrowLeft, FlaskConical, HeartPulse, NotebookPen, LogOut as LeaveIcon, BedDouble, Receipt, Loader2, Pill, Printer, AlertTriangle } from 'lucide-react';
 import { api, getPatientReport } from '../api.js';
 import { useLive } from '../components/live.js';
 import { useToast } from '../components/Toast.jsx';
@@ -45,6 +45,93 @@ function OrderTests({ patientId, onClose, onSaved }) {
             ))}
           </ul>
           <p className="mt-2 text-[11.5px] text-ink-faint">Demo: a simulated laboratory analyser returns results in about one to two minutes (in a hospital, results arrive from the lab system).</p>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+
+const FREQS = [['OD', 'Once a day'], ['BD', 'Twice a day'], ['TDS', 'Three times a day'], ['QID', 'Four times a day'], ['HS', 'At bedtime'], ['SOS', 'When needed'], ['STAT', 'Once, now']];
+const PER_DAY = { OD: 1, BD: 2, TDS: 3, QID: 4, HS: 1, SOS: 2, STAT: 1 };
+const LEVEL = { critical: 'border-[#F6C9CE] bg-[#FDECEE] text-sev-critical', high: 'border-[#FFD8A8] bg-[#FFF3E0] text-sev-high', medium: 'border-ink-line bg-surface-hover text-ink' };
+
+function Prescribe({ patientId, onClose, onSaved }) {
+  const toast = useToast();
+  const [drugs, setDrugs] = useState(null);
+  const [q, setQ] = useState('');
+  const [drug, setDrug] = useState(null);
+  const [f, setF] = useState({ dose: '', frequency: 'BD', days: '5', quantity: '', instructions: '' });
+  const [warnings, setWarnings] = useState(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api('/care/formulary').then(setDrugs).catch((e) => toast(e.message, 'error')); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const qty = f.quantity || (drug ? String(Math.ceil(PER_DAY[f.frequency] * (f.frequency === 'STAT' ? 1 : Number(f.days) || 0))) : '');
+  const body = () => ({ drug: drug.code, dose: f.dose || `1 ${drug.unit}`, frequency: f.frequency, days: f.frequency === 'STAT' ? 1 : Number(f.days), quantity: Number(qty), instructions: f.instructions });
+  // Checking happens as soon as the prescription is complete, before anything is saved.
+  useEffect(() => {
+    setWarnings(null); setReason('');
+    if (!drug || !Number(qty)) return undefined;
+    const t = setTimeout(() => api(`/care/patients/${patientId}/medicines/check`, { method: 'POST', body: body() }).then((r) => setWarnings(r.warnings)).catch(() => setWarnings([])), 250);
+    return () => clearTimeout(t);
+  }, [drug, f.frequency, f.days, qty]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api(`/care/patients/${patientId}/medicines`, { method: 'POST', body: { ...body(), overrideReason: reason } });
+      toast(`${drug.name} prescribed and sent to pharmacy`); onSaved(); onClose();
+    } catch (e) {
+      if (e.data?.warnings) setWarnings(e.data.warnings);
+      toast(e.message, 'error');
+    } finally { setBusy(false); }
+  };
+  const matches = (drugs || []).filter((d) => !q || `${d.name} ${d.strength}`.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+  const needsReason = warnings?.length > 0;
+  return (
+    <Modal wide title="Prescribe a medicine" onClose={onClose} footer={<>
+      {drug && <span className="mr-auto text-[12.5px] text-ink-soft">{qty || 0} {drug.unit}{Number(qty) === 1 ? '' : 's'} · {money(drug.price * (Number(qty) || 0))} on the bill when dispensed</span>}
+      <button className="btn btn-line" onClick={onClose}>Cancel</button>
+      <button className="btn btn-primary" disabled={busy || !drug || warnings === null || (needsReason && reason.trim().length < 5)} onClick={save}>
+        {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}{needsReason ? 'Prescribe anyway' : 'Prescribe'}
+      </button>
+    </>}>
+      {!drugs ? <Loading rows={3} /> : !drug ? (
+        <>
+          <input className="input h-9" placeholder="Search the hospital formulary" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search medicines" />
+          <ul className="mt-2 divide-y divide-ink-line rounded-lg border border-ink-line">
+            {matches.map((d) => (
+              <li key={d.code}><button type="button" className="flex w-full items-center justify-between px-3 py-2 text-left text-[13.5px] hover:bg-surface-hover" onClick={() => { setDrug(d); setF({ ...f, dose: `1 ${d.unit}` }); }}>
+                <span><span className="font-medium">{d.name}</span> <span className="text-ink-soft">{d.strength} · {d.form}</span></span>
+                <span className="text-[12px] text-ink-soft">{d.stock > 0 ? `${money(d.price)} each` : 'Out of stock'}</span>
+              </button></li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between rounded-lg border border-ink-line px-3 py-2 text-[13.5px]">
+            <span><span className="font-medium">{drug.name}</span> <span className="text-ink-soft">{drug.strength} · {drug.form} · {drug.route}</span></span>
+            <button type="button" className="text-[12.5px] text-brand-600" onClick={() => { setDrug(null); setWarnings(null); }}>Change</button>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-4">
+            <Field label="Dose"><input className="input h-9" value={f.dose} onChange={(e) => setF({ ...f, dose: e.target.value })} /></Field>
+            <Field label="How often"><select className="input h-9" value={f.frequency} onChange={(e) => setF({ ...f, frequency: e.target.value, quantity: '' })}>{FREQS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+            <Field label="Days"><input className="input h-9" inputMode="numeric" disabled={f.frequency === 'STAT'} value={f.frequency === 'STAT' ? '1' : f.days} onChange={(e) => setF({ ...f, days: e.target.value.replace(/\D/g, ''), quantity: '' })} /></Field>
+            <Field label={`Quantity (${drug.unit}s)`}><input className="input h-9" inputMode="numeric" value={qty} onChange={(e) => setF({ ...f, quantity: e.target.value.replace(/\D/g, '') })} /></Field>
+            <Field label="Instructions" className="sm:col-span-4"><input className="input h-9" value={f.instructions} onChange={(e) => setF({ ...f, instructions: e.target.value })} placeholder="e.g. after food" /></Field>
+          </div>
+          <div className="mt-4" aria-live="polite">
+            {warnings === null ? <p className="text-[12.5px] text-ink-soft">Checking against the latest results and current medicines…</p>
+              : warnings.length === 0 ? <p className="text-[12.5px] text-sev-ok">Checked against the latest results and current medicines: nothing found.</p>
+              : (
+                <div className="space-y-2">
+                  {warnings.map((w, i) => (
+                    <div key={i} className={`flex gap-2 rounded-lg border px-3 py-2 text-[13px] ${LEVEL[w.level]}`}><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span><span className="font-semibold capitalize">{w.level}: </span><span className="text-ink">{w.message}</span></span></div>
+                  ))}
+                  <Field label="Reason for going ahead (kept with the prescription and shown to pharmacy)"><input className="input h-9" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Potassium binder started; recheck in 6 hours" /></Field>
+                </div>
+              )}
+          </div>
         </>
       )}
     </Modal>
@@ -128,21 +215,25 @@ export default function PatientDetail() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const [dialog, setDialog] = useState(null);
+  const toast = useToast();
   const timer = useRef(null);
   const load = (quiet) => { setErr(''); if (!quiet) setD(null); getPatientReport(Number(id), { fresh: true }).then(setD).catch((e) => setErr(e.message)); };
   useEffect(() => { load(false); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Results, alerts and vitals for this patient appear without a refresh.
   useLive('event', (e) => {
-    if (!d || !['lab.collected', 'lab.result', 'vitals.recorded', 'alert.raised', 'ip.discharge', 'bill.finalised'].includes(e.type)) return;
+    if (!d || !['lab.collected', 'lab.result', 'vitals.recorded', 'alert.raised', 'ip.discharge', 'bill.finalised', 'med.dispensed', 'med.prescribed'].includes(e.type)) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => load(true), 800);
   });
   const back = state?.from === '/alerts' ? ['/alerts', 'Back to alerts'] : state?.from === '/home' ? ['/home', 'Back to home'] : state?.from === '/desk' ? ['/desk', 'Back to front desk'] : ['/patients', 'Back to patients'];
   if (err && !d) return <ErrorState message={err} onRetry={() => load(false)} />;
   if (!d) return <Loading rows={4} />;
-  const { patient: p, admission: a, can = {}, orders = [], notes = [] } = d;
+  const { patient: p, admission: a, can = {}, orders = [], notes = [], medicines = [] } = d;
   const summary = notes.find((n) => n.kind === 'discharge_summary');
   const done = () => load(true);
+  const stopMed = async (m) => {
+    try { await api(`/care/medicines/${m.id}/stop`, { method: 'POST', body: {} }); toast(`${m.name} stopped`); load(true); } catch (e) { toast(e.message, 'error'); }
+  };
   return (
     <div className="space-y-4">
       <Link to={back[0]} className="inline-flex items-center gap-1 text-[13px] text-brand-600 hover:underline"><ArrowLeft className="h-3.5 w-3.5" aria-hidden />{back[1]}</Link>
@@ -160,17 +251,40 @@ export default function PatientDetail() {
         )}
       </div>
 
-      {(can.order || can.vitals || can.note || can.planDischarge || can.billing || can.admit) && (
+      {(can.order || can.vitals || can.note || can.planDischarge || can.billing || can.admit || summary) && (
         <div className="flex flex-wrap gap-2" aria-label="Actions">
           {can.order && <button className="btn btn-primary" onClick={() => setDialog('order')}><FlaskConical className="h-4 w-4" aria-hidden />Order tests</button>}
+          {can.prescribe && <button className="btn btn-primary" onClick={() => setDialog('rx')}><Pill className="h-4 w-4" aria-hidden />Prescribe</button>}
           {can.vitals && <button className="btn btn-line" onClick={() => setDialog('vitals')}><HeartPulse className="h-4 w-4" aria-hidden />Record vitals</button>}
           {can.note && <button className="btn btn-line" onClick={() => setDialog('note')}><NotebookPen className="h-4 w-4" aria-hidden />Add note</button>}
           {can.planDischarge && <button className="btn btn-line" onClick={() => setDialog('discharge')}><LeaveIcon className="h-4 w-4" aria-hidden />Plan discharge</button>}
           {can.admit && <Link className="btn btn-primary" to="/desk?tab=admit" state={{ patient: { id: p.id, name: p.name, uhid: p.uhid } }}><BedDouble className="h-4 w-4" aria-hidden />Admit</Link>}
           {can.billing && a && <Link className="btn btn-line" to={`/desk?tab=billing&admission=${a.id}`}><Receipt className="h-4 w-4" aria-hidden />Billing</Link>}
+          {summary && <button className="btn btn-line" onClick={() => window.open(`/print/discharge/${summary.admission_id}`, '_blank')}><Printer className="h-4 w-4" aria-hidden />Print discharge summary</button>}
         </div>
       )}
 
+
+      {medicines.length > 0 && (
+        <section className="card overflow-hidden">
+          <h2 className="border-b border-ink-line px-4 py-3 h-section sm:px-5">Medicines</h2>
+          <ul className="divide-y divide-ink-line">
+            {medicines.map((m) => (
+              <li key={m.id} className={`flex flex-wrap items-baseline justify-between gap-3 px-4 py-2.5 text-[13px] sm:px-5 ${m.status === 'stopped' ? 'text-ink-faint' : ''}`}>
+                <span className="min-w-0">
+                  <span className={`font-medium ${m.status === 'stopped' ? 'line-through' : ''}`}>{m.name} {m.strength}</span>
+                  <span className="ml-2 text-ink-soft">{m.dose}, {m.route}, {FREQS.find(([k]) => k === m.frequency)?.[1].toLowerCase()}{m.frequency !== 'STAT' ? ` for ${m.days} days` : ''}</span>
+                  <span className="block text-[12px] text-ink-soft">{m.ordered_by} · {ago(m.ordered_at)}{m.warnings?.length ? ` · warning overridden: “${m.override_reason}”` : ''}</span>
+                </span>
+                <span className="flex items-center gap-2 text-[12.5px]">
+                  <span className={m.status === 'dispensed' ? 'text-sev-ok' : m.status === 'pending' ? 'text-brand-700' : ''}>{m.status === 'pending' ? 'Waiting for pharmacy' : m.status === 'dispensed' ? `Dispensed ×${m.dispensed_qty}` : 'Stopped'}</span>
+                  {can.prescribe && m.status !== 'stopped' && <button className="btn btn-ghost h-7 px-2 text-[12px]" onClick={() => stopMed(m)}>Stop</button>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {(orders.length > 0 || notes.length > 0) && (
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="card overflow-hidden">
@@ -217,6 +331,7 @@ export default function PatientDetail() {
 
       <PatientReport data={d} />
 
+      {dialog === 'rx' && <Prescribe patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog === 'order' && <OrderTests patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog === 'vitals' && <RecordVitals patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog === 'note' && <AddNote patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}

@@ -30,14 +30,16 @@ Before a meeting, sign in as CEO and choose **Reset demo hospital** from the men
 
 ## The full patient journey (about 8 minutes, two browser windows)
 
-Open two windows side by side: **reception** in one, **doctor** in the other.
+Open two windows side by side: **reception** in one, **doctor** in the other (and **pharmacy** in a third for step 6).
 
 1. **Reception → Front desk → Register.** Enter a new patient (any name, an age, a 10-digit mobile starting 6–9, insurer "Star Health"). Then try registering the same mobile again: Basil warns that the person may already exist and offers "Use this record".
 2. **Admit.** Department Cardiology, doctor Dr. Ananya Rao, a free bed, diagnosis **"NSTEMI with acute kidney injury"**. The doctor's bell lights up straight away.
 3. **Doctor → open the patient → Order tests:** Potassium, Serum creatinine, hs-Troponin I, **Urgent**. Within about a minute the samples show as collected, then the results arrive on screen by themselves. The potassium comes back dangerously high and the AI raises a critical alert to her, with the reason and what to do.
 4. **Nurse (third window, optional) → Record vitals** with a fast pulse and low oxygen: the AI scores NEWS2 and alerts the team.
-5. **Doctor → Plan discharge** without fixing anything: the AI flags "Discharge planned with open issues" and lists them. That is the moment to say "AI flags, humans decide".
-6. **Reception → Billing and discharge.** The patient is waiting. Raise the final bill (itemised: bed, visits, nursing, each test), record a UPI co-pay, complete the discharge. Because no ICD-10 code was entered, the CFO gets "Claim file incomplete".
+5. **Doctor → Prescribe** Ramipril. Before it is saved, Basil warns that the potassium is already dangerously high and the kidneys are struggling. She can change it, or go ahead with a reason, which pharmacy sees.
+6. **Pharmacy** (login `pharmacy`) sees the prescription with the warning and the doctor's reason, dispenses it, and the stock goes down. Dispensing Vancomycin can push it below its reorder level: pharmacy and the COO are told.
+7. **Doctor → Plan discharge** without fixing anything: the AI flags "Discharge planned with open issues" and lists them. That is the moment to say "AI flags, humans decide".
+8. **Reception → Billing and discharge.** The patient is waiting. Raise the final bill (itemised: bed, visits, nursing, each test, each medicine dispensed), record a UPI co-pay, complete the discharge, then **Print bill and receipts** and **Print discharge summary** (each opens a printable A4 page; save as PDF from the print dialog). Because no ICD-10 code was entered, the CFO gets "Claim file incomplete".
 
 Lab results come from a simulated analyser that answers in one to two minutes; in a hospital they arrive from the lab system.
 

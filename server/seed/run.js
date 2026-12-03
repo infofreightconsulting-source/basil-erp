@@ -3,7 +3,7 @@ import { pool, migrate, one } from '../db.js';
 import { generate } from './generate.js';
 
 const TABLES = [
-  'payments', 'bill_items', 'clinical_notes', 'lab_orders', 'notifications', 'notification_prefs', 'notifier_state', 'notification_failures', 'alerts', 'events', 'audit_log', 'door_events', 'access_zones', 'dept_daily', 'daily_stats', 'bills', 'vitals', 'lab_results',
+  'stock_movements', 'medication_orders', 'payments', 'bill_items', 'clinical_notes', 'lab_orders', 'notifications', 'notification_prefs', 'notifier_state', 'notification_failures', 'alerts', 'events', 'audit_log', 'door_events', 'access_zones', 'dept_daily', 'daily_stats', 'bills', 'vitals', 'lab_results',
   'ot_cases', 'ot_rooms', 'er_visits', 'op_visits', 'admissions', 'beds', 'patients', 'users', 'staff', 'roles', 'wards',
   'departments', 'buildings', 'hospital', 'app_meta',
 ];
@@ -14,6 +14,7 @@ export async function resetAndSeed({ log = console.log } = {}) {
     await client.query('BEGIN');
     await client.query(`TRUNCATE ${TABLES.join(', ')} RESTART IDENTITY CASCADE`);
     await generate(client, { log });
+    await client.query(`UPDATE drugs SET stock = initial_stock WHERE initial_stock IS NOT NULL`);
     await client.query('COMMIT');
   } catch (e) {
     await client.query('ROLLBACK');

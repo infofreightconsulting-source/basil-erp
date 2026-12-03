@@ -15,6 +15,7 @@ export const CATEGORIES = {
   security: 'Security',
   login: 'Sign-in security',
   business: 'Business performance',
+  pharmacy: 'Pharmacy and stock',
   system: 'System',
 };
 // Never muted, whatever the person's settings say.
@@ -50,6 +51,10 @@ export const GROUPS = {
   labs: {
     merge: (m, x) => ({ tests: latest(m.tests, x.line, 6), count: (m.count || 0) + 1, name: x.name, pid: x.pid }),
     render: (m) => ({ title: `Abnormal lab ${m.count === 1 ? 'result' : 'results'} for ${m.name}`, body: m.tests.join(' · ') }),
+  },
+  rx: {
+    merge: (m, x) => ({ count: (m.count || 0) + 1, latest: latest(m.latest, x.line) }),
+    render: (m) => ({ title: `${plural(m.count, 'new prescription', 'new prescriptions')} to dispense this hour`, body: `Latest: ${m.latest.join('; ')}` }),
   },
   opd: {
     merge: (m, x) => ({ count: (m.count || 0) + 1, latest: latest(m.latest, x.line), pid: x.pid }),
@@ -163,6 +168,22 @@ export function makeRules({ one, many, users }) {
         userId: u.id, category: 'billing', priority: 'medium', title: `Discharge planned — ${a.name}`,
         body: `${a.ward}${a.bed ? `, bed ${a.bed}` : ''}. Ready for the final bill.`, link: `/desk?tab=billing&admission=${a.id}`, linkModule: 'desk',
         patientId: a.patient_id, entity: 'admission', entityId: a.id, dedupeKey: `desk:discharge:${a.id}`, at: ev.created_at,
+      }));
+    },
+    async 'med.prescribed'(ev) {
+      const m = await one(`SELECT m.id, d.name, d.strength, p.name AS patient FROM medication_orders m JOIN drugs d ON d.code=m.drug_code JOIN patients p ON p.id=m.patient_id WHERE m.id=$1`, [ev.payload?.orderId || ev.entity_id]);
+      if (!m) return [];
+      return byRole('pharmacist').map((u) => (ev.payload?.overridden
+        ? { userId: u.id, category: 'pharmacy', priority: ev.payload.level === 'critical' ? 'critical' : 'high', title: `Prescribed despite a warning — ${m.name} for ${m.patient}`,
+            body: ev.payload.topWarning || '', link: '/pharmacy', linkModule: 'pharmacy', patientId: ev.patient_id, entity: 'medication_order', entityId: m.id, dedupeKey: `rx:override:${m.id}`, at: ev.created_at }
+        : { userId: u.id, category: 'pharmacy', priority: 'info', group: ['rx', { line: `${m.name} ${m.strength} for ${m.patient}` }], link: '/pharmacy', linkModule: 'pharmacy', at: ev.created_at }));
+    },
+    async 'stock.low'(ev) {
+      const { code, name, stock, reorder } = ev.payload || {};
+      return [...byRole('pharmacist'), ...byRole('coo')].map((u) => ({
+        userId: u.id, category: 'pharmacy', priority: 'high', title: `Low stock: ${name}`,
+        body: `${stock} left, below the reorder level of ${reorder}. Raise a purchase order.`, link: '/pharmacy?tab=stock', linkModule: 'pharmacy',
+        entity: 'drug', dedupeKey: `stock.low:${code}:${ev.id}`, at: ev.created_at,
       }));
     },
     async 'lab.result'(ev) {

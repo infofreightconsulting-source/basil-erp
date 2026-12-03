@@ -100,7 +100,7 @@ router.post('/patients', wrap(async (req, res) => {
           VALUES ($1,$2,'op',$3,$4,$4,$5,now(),'final',$6) RETURNING id, bill_no`, [`OPB${Date.now().toString(36).toUpperCase()}`, id, d.id, d.opd_fee, payer, req.user.uid])).rows[0];
       await client.query(`INSERT INTO bill_items (bill_id, kind, label, qty, rate, amount) VALUES ($1,'consultation',$2,1,$3,$3)`, [bill.id, `Consultation — ${d.name}`, d.opd_fee]);
       await client.query(`INSERT INTO payments (bill_id, amount, mode, received_by) VALUES ($1,$2,$3,$4)`, [bill.id, d.opd_fee, mode, req.user.uid]);
-      visit = { id: v.id, token: tok, department: d.name, doctor: doc.name, fee: d.opd_fee, billNo: bill.bill_no, buildingId: d.building_id };
+      visit = { id: v.id, token: tok, department: d.name, doctor: doc.name, fee: d.opd_fee, billNo: bill.bill_no, billId: bill.id, buildingId: d.building_id };
     }
     await client.query('COMMIT');
     await audit(req, 'patient.register', 'patient', id, { uhid, duplicatesShown: dups.length, outcome: 'saved' });

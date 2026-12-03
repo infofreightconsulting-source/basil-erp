@@ -7,6 +7,7 @@ import { requireModule, wrap } from '../auth.js';
 import { audit } from '../audit.js';
 import { emitEvent } from '../events.js';
 import { news2, news2RedFlag } from '../lib/clinical.js';
+import { checkPrescription } from '../ai/medcheck.js';
 
 const router = Router();
 const fail = (res, code, error) => { res.status(code).json({ error }); return null; };
@@ -41,6 +42,7 @@ export async function permissionsFor(user, patientId) {
   const isTreating = mods.includes('orders') && (await treats(user, c));
   return {
     order: isTreating,
+    prescribe: isTreating,
     vitals: mods.includes('vitals') && !!c.id,
     note: (mods.includes('orders') || mods.includes('vitals')) && (!!c.id || isTreating),
     planDischarge: mods.includes('orders') && !!c.id && c.doctor_id === user.staffId && !c.discharge_ordered_at,
@@ -129,6 +131,64 @@ router.post('/admissions/:id/discharge-plan', requireModule('orders'), wrap(asyn
   await emitEvent({ type: 'ip.discharge_planned', module: 'Inpatient', summary: `Discharge planned for ${a.name} by ${req.user.name}`, entity: 'admission', entityId: a.id, patientId: a.patient_id,
     payload: { admissionId: a.id, icd10: body.icd10 || null } });
   res.status(201).json({ ok: true });
+}));
+
+// ---------- medicines ----------
+const FREQ = { OD: 1, BD: 2, TDS: 3, QID: 4, HS: 1, SOS: 2, STAT: 1 };
+
+router.get('/formulary', requireModule('orders'), wrap(async (req, res) => {
+  res.json(await many(`SELECT code, name, strength, form, route, unit, price, stock FROM drugs ORDER BY name`));
+}));
+
+async function readPrescription(req, res) {
+  const c = await current(Number(req.params.id));
+  if (!c) return fail(res, 404, 'Patient not found');
+  if (!(await treats(req.user, c))) return fail(res, 403, 'Only the treating doctor can prescribe for this patient');
+  const drug = await one(`SELECT * FROM drugs WHERE code=$1`, [String(req.body?.drug || '')]);
+  if (!drug) return fail(res, 400, 'Choose a medicine from the formulary');
+  const frequency = FREQ[req.body?.frequency] ? req.body.frequency : null;
+  if (!frequency) return fail(res, 400, 'Choose how often');
+  const days = frequency === 'STAT' ? 1 : Math.round(Number(req.body?.days));
+  if (!Number.isFinite(days) || days < 1 || days > 90) return fail(res, 400, 'Enter the number of days (1 to 90)');
+  const quantity = Math.round(Number(req.body?.quantity)) || Math.ceil(FREQ[frequency] * days);
+  if (quantity < 1 || quantity > 500) return fail(res, 400, 'Check the quantity');
+  return { c, drug, frequency, days, quantity, dose: clean(req.body?.dose, 60) || `1 ${drug.unit}`, route: clean(req.body?.route, 30) || drug.route, instructions: clean(req.body?.instructions, 300) || null };
+}
+
+// The check on its own, so the doctor sees warnings before saving.
+router.post('/patients/:id/medicines/check', requireModule('orders'), wrap(async (req, res) => {
+  const r = await readPrescription(req, res);
+  if (!r) return;
+  res.json({ warnings: await checkPrescription(r.c.patient_id, r.drug), quantity: r.quantity, price: r.drug.price });
+}));
+
+router.post('/patients/:id/medicines', requireModule('orders'), wrap(async (req, res) => {
+  const r = await readPrescription(req, res);
+  if (!r) return;
+  const warnings = await checkPrescription(r.c.patient_id, r.drug);
+  const reason = clean(req.body?.overrideReason, 300);
+  if (warnings.length && reason.length < 5) return res.status(409).json({ error: 'Basil found a risk with this prescription. Change it, or give a reason to go ahead.', warnings });
+  const m = await one(
+    `INSERT INTO medication_orders (patient_id, admission_id, drug_code, dose, route, frequency, days, quantity, instructions, status, warnings, override_reason, ordered_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,$11,$12) RETURNING id`,
+    [r.c.patient_id, r.c.id || null, r.drug.code, r.dose, r.route, r.frequency, r.days, r.quantity, r.instructions, JSON.stringify(warnings), warnings.length ? reason : null, req.user.uid]);
+  await audit(req, 'med.prescribe', 'patient', r.c.patient_id, { drug: r.drug.code, quantity: r.quantity, warnings: warnings.map((w) => w.code), override: warnings.length ? reason : null, outcome: 'saved' });
+  await emitEvent({ type: 'med.prescribed', module: 'Pharmacy', summary: `${r.drug.name} ${r.drug.strength} prescribed for ${r.c.name}${warnings.length ? ' (warning overridden)' : ''}`,
+    entity: 'medication_order', entityId: m.id, patientId: r.c.patient_id, buildingId: r.c.building_id,
+    payload: { orderId: m.id, drug: r.drug.code, overridden: warnings.length > 0, topWarning: warnings[0]?.message || null, level: warnings[0]?.level || null } });
+  res.status(201).json({ id: m.id, warnings });
+}));
+
+router.post('/medicines/:id/stop', requireModule('orders'), wrap(async (req, res) => {
+  const m = await one(`SELECT m.*, d.name, p.name AS patient FROM medication_orders m JOIN drugs d ON d.code=m.drug_code JOIN patients p ON p.id=m.patient_id WHERE m.id=$1`, [Number(req.params.id)]);
+  if (!m) return fail(res, 404, 'Prescription not found');
+  const c = await current(m.patient_id);
+  if (!(await treats(req.user, c))) return fail(res, 403, 'Only the treating doctor can stop this medicine');
+  if (m.status === 'stopped') return fail(res, 409, 'Already stopped');
+  await one(`UPDATE medication_orders SET status='stopped', stopped_by=$2, stopped_at=now() WHERE id=$1 RETURNING id`, [m.id, req.user.uid]);
+  await audit(req, 'med.stop', 'medication_order', m.id, { drug: m.drug_code, wasDispensed: m.status === 'dispensed', outcome: 'saved' });
+  await emitEvent({ type: 'med.stopped', module: 'Pharmacy', summary: `${m.name} stopped for ${m.patient}`, entity: 'medication_order', entityId: m.id, patientId: m.patient_id });
+  res.json({ ok: true });
 }));
 
 export default router;

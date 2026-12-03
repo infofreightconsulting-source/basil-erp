@@ -36,7 +36,7 @@ router.get('/:id', requireModule('patients'), wrap(async (req, res) => {
   const id = Number(req.params.id);
   const p = await one(`SELECT p.*, date_part('year', age(p.dob))::int AS age FROM patients p WHERE p.id=$1`, [id]);
   if (!p) return res.status(404).json({ error: 'Patient not found' });
-  const [admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can] = await Promise.all([
+  const [admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can, medicines] = await Promise.all([
     one(`SELECT a.*, d.name AS department, s.name AS doctor, b.code AS bed, w.name AS ward, w.kind AS ward_kind, bl.name AS building
            FROM admissions a JOIN departments d ON d.id=a.department_id JOIN staff s ON s.id=a.doctor_id
            LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id LEFT JOIN buildings bl ON bl.id=w.building_id
@@ -55,12 +55,16 @@ router.get('/:id', requireModule('patients'), wrap(async (req, res) => {
     many(`SELECT o.id, o.test_code, c.name, o.priority, o.status, o.ordered_at, o.collected_at, o.resulted_at, u.display_name AS ordered_by, r.value, r.unit, r.flag
             FROM lab_orders o JOIN test_catalogue c ON c.code=o.test_code LEFT JOIN users u ON u.id=o.ordered_by LEFT JOIN lab_results r ON r.id=o.result_id
            WHERE o.patient_id=$1 ORDER BY o.ordered_at DESC LIMIT 40`, [id]),
-    many(`SELECT id, kind, author_name, body, created_at FROM clinical_notes WHERE patient_id=$1 ORDER BY created_at DESC LIMIT 30`, [id]),
+    many(`SELECT id, admission_id, kind, author_name, body, created_at FROM clinical_notes WHERE patient_id=$1 ORDER BY created_at DESC LIMIT 30`, [id]),
     permissionsFor(req.user, id),
+    many(`SELECT m.id, m.drug_code, d.name, d.strength, d.form, m.dose, m.route, m.frequency, m.days, m.quantity, m.instructions, m.status,
+                 m.warnings, m.override_reason, m.ordered_at, m.dispensed_at, m.dispensed_qty, u.display_name AS ordered_by
+            FROM medication_orders m JOIN drugs d ON d.code=m.drug_code LEFT JOIN users u ON u.id=m.ordered_by
+           WHERE m.patient_id=$1 ORDER BY (m.status='stopped'), m.ordered_at DESC LIMIT 40`, [id]),
   ]);
   await audit(req, 'patient.view', 'patient', id, { uhid: p.uhid });
   // Medicines and procedures are not recorded yet in this build; the report says so instead of guessing.
-  res.json({ patient: { ...p, phone: maskPhone(p.phone), abha: maskAbha(p.abha) }, admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can, treatments: [] });
+  res.json({ patient: { ...p, phone: maskPhone(p.phone), abha: maskAbha(p.abha) }, admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can, medicines, treatments: [] });
 }));
 
 export default router;

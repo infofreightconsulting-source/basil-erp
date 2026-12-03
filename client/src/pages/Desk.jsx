@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { Check, AlertTriangle, Loader2, Search } from 'lucide-react';
+import { Check, AlertTriangle, Loader2, Search, Printer } from 'lucide-react';
 import { api } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import { useAutoRefresh } from '../components/live.js';
@@ -74,6 +74,7 @@ function Register({ opts, onAdmit }) {
           {done.visit && <div><dt className="text-[12px] text-ink-soft">Consultation fee</dt><dd>{money(done.visit.fee)} paid · bill {done.visit.billNo}</dd></div>}
         </dl>
         {done.visit && <p className="mt-2 text-[12.5px] text-ink-soft">The patient is now in {done.visit.doctor}'s queue.</p>}
+        {done.visit?.billId && <button className="btn btn-line mt-3" onClick={() => window.open(`/print/bill/${done.visit.billId}`, '_blank')}><Printer className="h-4 w-4" aria-hidden />Print receipt</button>}
         <div className="mt-4 flex flex-wrap gap-2">
           <button className="btn btn-primary" onClick={() => onAdmit(done)}>Admit this patient</button>
           <button className="btn btn-line" onClick={() => nav(`/patients/${done.id}`, { state: { from: '/desk' } })}>Open record</button>
@@ -299,7 +300,7 @@ function BillPanel({ id, onChange }) {
             {b && <tr><td colSpan={3}>{credit ? 'To be claimed from payer' : 'Balance due'}</td><td className={`num text-right ${due > 0 && !credit ? 'text-sev-critical' : ''}`}>{money(due)}</td></tr>}
           </tfoot>
         </table>
-        {!b && <p className="text-[12px] text-ink-soft">Bed, visits and nursing are counted per day started ({d.preview.days} {d.preview.days === 1 ? 'day' : 'days'} so far). Medicines are not billed from Basil yet.</p>}
+        {!b && <p className="text-[12px] text-ink-soft">Bed, visits and nursing are counted per day started ({d.preview.days} {d.preview.days === 1 ? 'day' : 'days'} so far). Medicines appear once pharmacy has dispensed them.</p>}
         {b?.payments.length > 0 && <ul className="text-[12.5px] text-ink-soft">{b.payments.map((p, k) => <li key={k}>{money(p.amount)} by {p.mode.toUpperCase()}{p.reference ? ` (${p.reference})` : ''} · {dateTime(p.received_at)}</li>)}</ul>}
 
         {a.stage === 'admitted' && <p className="text-[12.5px] text-ink-soft">The final bill can be raised once {a.doctor} plans the discharge.</p>}
@@ -321,6 +322,12 @@ function BillPanel({ id, onChange }) {
           </div>
         )}
         {a.stage === 'discharged' && <p className="text-[13px] text-sev-ok">Discharged {dateTime(a.discharged_at)}.</p>}
+        {(b || d.summary) && (
+          <div className="flex flex-wrap gap-2 border-t border-ink-line pt-3">
+            {b && <button className="btn btn-line" onClick={() => window.open(`/print/bill/${b.id}`, '_blank')}><Printer className="h-4 w-4" aria-hidden />Print bill and receipts</button>}
+            {d.summary && <button className="btn btn-line" onClick={() => window.open(`/print/discharge/${a.id}`, '_blank')}><Printer className="h-4 w-4" aria-hidden />Print discharge summary</button>}
+          </div>
+        )}
       </div>
     </div>
   );

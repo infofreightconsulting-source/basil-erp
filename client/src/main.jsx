@@ -19,6 +19,8 @@ import { ToastProvider } from './components/Toast.jsx';
 import { NotificationsProvider } from './components/Notifications.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Desk from './pages/Desk.jsx';
+import Pharmacy from './pages/Pharmacy.jsx';
+import { PrintDischarge, PrintBill } from './pages/Print.jsx';
 
 function Guard({ module, children }) {
   const { me } = useAuth();
@@ -34,6 +36,15 @@ function App() {
       <Route path="*" element={<Login />} />
     </Routes>
   );
+  // Printed documents open in their own tab, without the app's sidebar and header.
+  if (window.location.pathname.startsWith('/print/')) {
+    return (
+      <Routes>
+        <Route path="/print/discharge/:id" element={<PrintDischarge />} />
+        <Route path="/print/bill/:id" element={<PrintBill />} />
+      </Routes>
+    );
+  }
   return (
     <NotificationsProvider>
     <TourProvider>
@@ -48,6 +59,7 @@ function App() {
         <Route path="/patients" element={<Guard module="patients"><Patients /></Guard>} />
         <Route path="/patients/:id" element={<Guard module="patients"><PatientDetail /></Guard>} />
         <Route path="/desk" element={<Guard module="desk"><Desk /></Guard>} />
+        <Route path="/pharmacy" element={<Guard module="pharmacy"><Pharmacy /></Guard>} />
         <Route path="/access" element={<Guard module="access"><Access /></Guard>} />
         <Route path="/audit" element={<Guard module="audit"><Audit /></Guard>} />
         <Route path="/notifications" element={<Notifications />} />

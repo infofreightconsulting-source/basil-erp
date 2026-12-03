@@ -1,4 +1,5 @@
-// Inpatient charges, worked out from what actually happened during the stay. The tariff below is the
+// Inpatient charges, worked out from what actually happened during the stay (medicines are billed
+// once pharmacy has dispensed them, at the price on the day they were dispensed). The tariff below is the
 // demo hospital's own price list (synthetic). Days are counted as started 24-hour periods, minimum one.
 import { one, many } from './db.js';
 
@@ -20,12 +21,17 @@ export async function chargesFor(admissionId, until = new Date()) {
     `SELECT c.name, o.price, count(*)::int AS n FROM lab_orders o JOIN test_catalogue c ON c.code=o.test_code
       WHERE o.admission_id=$1 AND o.status <> 'cancelled' GROUP BY c.name, o.price ORDER BY c.name`, [admissionId],
   );
+  const meds = await many(
+    `SELECT d.name, d.strength, m.unit_price, sum(m.dispensed_qty)::int AS qty FROM medication_orders m JOIN drugs d ON d.code=m.drug_code
+      WHERE m.admission_id=$1 AND m.dispensed_qty > 0 GROUP BY d.name, d.strength, m.unit_price ORDER BY d.name`, [admissionId],
+  );
   const items = [
     { kind: 'admission', label: 'Admission and medical records', qty: 1, rate: TARIFF.admission },
     { kind: 'bed', label: `Bed charges — ${a.ward || 'ward'}`, qty: days, rate: a.bed_rate || 0 },
     { kind: 'doctor', label: 'Consultant visits', qty: days, rate: TARIFF.doctorVisit },
     { kind: 'nursing', label: 'Nursing care', qty: days, rate: TARIFF.nursing },
     ...tests.map((t) => ({ kind: 'lab', label: `Laboratory — ${t.name}`, qty: t.n, rate: t.price })),
+    ...meds.map((m) => ({ kind: 'pharmacy', label: `Pharmacy — ${m.name} ${m.strength}`, qty: m.qty, rate: m.unit_price })),
   ].map((i) => ({ ...i, amount: i.qty * i.rate }));
   return { days, items, total: items.reduce((s, i) => s + i.amount, 0), payer: a.payer };
 }

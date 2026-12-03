@@ -96,7 +96,7 @@ export const OT_ROOMS = [
 
 // Modules a role can open. A module appears in the app only once it is fully built.
 export const ROLES = [
-  ['admin', 'System Administrator', ['home', 'command', 'briefing', 'alerts', 'patients', 'desk', 'access', 'audit', 'users']],
+  ['admin', 'System Administrator', ['home', 'command', 'briefing', 'alerts', 'patients', 'desk', 'pharmacy', 'access', 'audit', 'users']],
   ['ceo', 'Chief Executive Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access']],
   ['cfo', 'Chief Financial Officer', ['home', 'command', 'briefing', 'alerts']],
   ['coo', 'Chief Operating Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access']],
@@ -108,7 +108,7 @@ export const ROLES = [
   ['security', 'Security', ['home', 'alerts', 'access']],
   ['housekeeping', 'Housekeeping', ['alerts']],
   ['technician', 'Technician', []],
-  ['pharmacist', 'Pharmacist', []],
+  ['pharmacist', 'Pharmacist', ['home', 'pharmacy', 'patients']],
   ['support', 'Support Staff', []],
   ['admin_staff', 'Administrative Staff', []],
 ];
@@ -127,6 +127,7 @@ export const DEMO_USERS = [
   ['reception', 'Divya Kumari', 'Front Office Executive', 'reception', 'F', 'FO'],
   ['security', 'Venkatesh Babu', 'Security Supervisor', 'security', 'M', 'SEC'],
   ['admin', 'PGSN Admin', 'System Administrator', 'admin', 'M', 'IT'],
+  ['pharmacy', 'Nazia Shaikh', 'Chief Pharmacist', 'pharmacist', 'F', 'PHAR'],
 ];
 
 // Names are paired within communities so combinations look natural to Hyderabad staff. [weight, languages, male, female, surnames]

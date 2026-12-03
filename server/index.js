@@ -13,6 +13,7 @@ import { seedIfEmpty, resetAndSeed } from './seed/run.js';
 import { startMonitor, startupScan, eventsToday } from './ai/monitor.js';
 import { startSimulator, stopSimulator } from './simulator.js';
 import { startDayRollover } from './stats.js';
+import { ensureDemoUsers } from './seed/demoUsers.js';
 import commandRoutes from './routes/command.js';
 import briefingRoutes from './routes/briefing.js';
 import alertRoutes from './routes/alerts.js';
@@ -21,6 +22,8 @@ import homeRoutes from './routes/home.js';
 import notificationRoutes from './routes/notifications.js';
 import deskRoutes from './routes/desk.js';
 import careRoutes from './routes/care.js';
+import pharmacyRoutes from './routes/pharmacy.js';
+import printRoutes from './routes/print.js';
 import { startAnalyser } from './lab/analyser.js';
 import { startNotifier, pauseNotifier, resumeNotifier } from './notify/worker.js';
 import { emitEvent } from './events.js';
@@ -61,6 +64,8 @@ app.use('/api/home', homeRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/desk', deskRoutes);
 app.use('/api/care', careRoutes);
+app.use('/api/pharmacy', pharmacyRoutes);
+app.use('/api/print', printRoutes);
 app.use('/api/command', commandRoutes);
 app.use('/api/briefing', briefingRoutes);
 app.use('/api/alerts', alertRoutes);
@@ -109,6 +114,7 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
 (async () => {
   await migrate();
   const seeded = config.demo ? await seedIfEmpty() : false;
+  if (config.demo) await ensureDemoUsers();
   if (seeded) console.log('[basil] synthetic hospital created');
   else if (config.demo && process.env.AUTO_REFRESH_STALE !== 'off') {
     // The demo is built around "today". If the server slept past midnight (free hosting), rebuild it for the new day.
