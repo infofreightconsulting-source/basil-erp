@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { api } from '../api.js';
 import { PageHead, Empty, Loading, ErrorState } from '../components/Bits.jsx';
-import { initials } from '../util.js';
 
 export default function Patients() {
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(() => params.get('q') || '');
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const load = () => api(`/patients?q=${encodeURIComponent(q)}`).then((r) => { setData(r); setErr(''); }).catch((e) => setErr(e.message));

@@ -28,6 +28,10 @@ Every alert is written the same way: **What happened**, **Why it matters**, **Wh
 
 Before a meeting, sign in as CEO and choose **Reset demo hospital** from the menu at the top right, so every meeting starts clean.
 
+## Each role has its own home screen
+
+After signing in, each person lands on what their job needs: the CEO sees revenue, occupancy and only what was escalated to leadership; the CFO sees money billed, collected and at risk; the COO sees beds, waits and theatres; the Medical Director sees patient safety; a doctor sees her own patients, alerts and clinic; the ICU nurse sees critical care; security sees doors; reception sees admissions, discharges and the queue; IT and admin see sign-ins and system health. Figures are compared with last month, because Basil holds no budgets or targets yet.
+
 ## Notifications (the bell)
 
 Every login has a bell at the top right. The red number is that person's unread notifications. Click it to see them, or open **View all notifications** for search, filters, archive and settings.

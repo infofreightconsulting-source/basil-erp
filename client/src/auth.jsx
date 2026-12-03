@@ -28,7 +28,7 @@ export function AuthProvider({ children }) {
 export const useAuth = () => useContext(AuthCtx);
 
 export const MODULES = [
-  { key: 'home', path: '/home', label: 'Start here' },
+  { key: 'home', path: '/home', label: 'Home' },
   { key: 'command', path: '/command', label: 'Command centre' },
   { key: 'briefing', path: '/briefing', label: 'Morning briefing' },
   { key: 'alerts', path: '/alerts', label: 'AI alerts' },

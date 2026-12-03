@@ -1,51 +1,155 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { X, Check, Loader2, ChevronRight } from 'lucide-react';
+import { X, Check, Loader2, ChevronRight, Search } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAutoRefresh, alertsChanged } from '../components/live.js';
 import { useTour } from '../components/Tour.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { SevTag, KpiCard, Loading, ErrorState } from '../components/Bits.jsx';
+import { KpiCard, Loading, ErrorState } from '../components/Bits.jsx';
 import { crore, fmtNum, ago, time, SEV } from '../util.js';
 
 const BANNER_KEY = 'basil.tourBannerHidden';
 const bannerHidden = () => { try { return sessionStorage.getItem(BANNER_KEY) === '1'; } catch { return false; } };
 
-// Where "View" goes for an alert that is not about a patient.
-const moduleFor = (a, modules) => {
-  if (a.category === 'security' && modules.includes('access')) return '/access';
-  if (a.category === 'operations' && modules.includes('command')) return '/command';
-  return `/alerts?focus=${a.id}`;
+const fmt = (v, f) => {
+  if (f === 'money') return crore(v);
+  if (f === 'pct') return `${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
+  if (f === 'days') return `${v} days`;
+  if (f === 'num') return fmtNum(v);
+  return v;
 };
+const TONE = { bad: 'text-sev-critical', warn: 'text-sev-high' };
 
-function NeedCard({ a, modules, onAck, pending }) {
-  const nav = useNavigate();
-  const acked = a.status === 'acknowledged';
+function Panel({ title, more, children, className = '' }) {
   return (
-    <li className="flex gap-3 px-4 py-4 sm:px-5">
-      <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${SEV[a.severity]?.dot || 'bg-ink-faint'}`} aria-hidden />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <h3 className="text-[14.5px] font-semibold leading-snug">{a.title}</h3>
-          <span className="text-[12px] text-ink-soft">{SEV[a.severity]?.label} · {ago(a.created_at)}</span>
-        </div>
-        {a.why && <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">{a.why}</p>}
-        {a.action && <p className="mt-2 text-[13.5px]"><span className="text-ink-soft">Recommended: </span>{a.action}</p>}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {acked ? (
-            <span className="inline-flex items-center gap-1 text-[13px] text-sev-ok"><Check className="h-4 w-4" aria-hidden />Acknowledged by {a.ack_by} at {time(a.ack_at)}. Not yet resolved.</span>
-          ) : (
-            <button className="btn btn-primary" onClick={() => onAck(a)} disabled={pending} aria-disabled={pending}>
-              {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Acknowledge
-            </button>
-          )}
-          {a.patient_id
-            ? <button className="btn btn-line" onClick={() => nav(`/patients/${a.patient_id}`, { state: { from: '/home' } })}>View patient</button>
-            : <button className="btn btn-line" onClick={() => nav(moduleFor(a, modules))}>View details</button>}
-        </div>
+    <section className={`card flex min-w-0 flex-col overflow-hidden ${className}`}>
+      <div className="flex items-baseline justify-between gap-2 border-b border-ink-line px-4 py-3 sm:px-5">
+        <h2 className="h-section">{title}</h2>
+        {more && <Link to={more.to} className="inline-flex shrink-0 items-center text-[12.5px] text-brand-600 hover:underline">{more.label}<ChevronRight className="h-3.5 w-3.5" aria-hidden /></Link>}
       </div>
-    </li>
+      {children}
+    </section>
+  );
+}
+
+function Bars({ b }) {
+  const max = b.max || Math.max(1, ...b.items.map((i) => i.value));
+  const total = b.items.reduce((s, i) => s + i.value, 0);
+  return (
+    <Panel title={b.title}>
+      {b.items.length === 0 ? <p className="px-5 py-6 text-[13px] text-ink-soft">Nothing recorded yet.</p> : (
+        <ul className="space-y-2 px-4 py-4 sm:px-5" aria-label={b.title}>
+          {b.items.map((i) => (
+            <li key={i.label} className="grid grid-cols-[minmax(0,150px)_1fr_auto] items-center gap-3 text-[12.5px]">
+              <span className="truncate text-ink" title={i.label}>{i.label}</span>
+              <span className="h-2 rounded-full bg-surface-sel"><span className="block h-2 rounded-full bg-brand-600" style={{ width: `${(i.value / max) * 100}%` }} /></span>
+              <span className="num w-24 text-right text-ink">{fmt(i.value, b.format)}{b.share && total ? <span className="text-ink-soft"> · {Math.round((i.value / total) * 100)}%</span> : null}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {b.note && <p className="mt-auto border-t border-ink-line px-4 py-2 text-[11.5px] text-ink-soft sm:px-5">{b.note}</p>}
+    </Panel>
+  );
+}
+
+function Trend({ b }) {
+  const max = Math.max(1, ...b.points.map((p) => p.value));
+  return (
+    <Panel title={b.title}>
+      <div className="flex h-48 items-end gap-3 px-4 pb-2 pt-5 sm:px-5" role="img" aria-label={`${b.title}: ${b.points.map((p) => `${p.label} ${fmt(p.value, b.format)}`).join(', ')}`}>
+        {b.points.map((p) => (
+          <div key={p.label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
+            <span className="num hidden whitespace-nowrap text-[11.5px] text-ink sm:block">{fmt(p.value, b.format)}</span>
+            <span className={`w-full max-w-[56px] rounded-t-[3px] ${p.partial ? 'border border-dashed border-brand-600 bg-brand-100' : 'bg-brand-600'}`} style={{ height: `${Math.max(2, (p.value / max) * 100)}%` }} />
+            <span className="text-[11.5px] text-ink-soft">{p.label}</span>
+          </div>
+        ))}
+      </div>
+      {b.note && <p className="mt-auto border-t border-ink-line px-4 py-2 text-[11.5px] text-ink-soft sm:px-5">{b.note}</p>}
+    </Panel>
+  );
+}
+
+function ListBlock({ b }) {
+  return (
+    <Panel title={b.title} more={b.more}>
+      {b.items.length === 0 ? <p className="px-5 py-6 text-[13px] text-ink-soft">{b.empty}</p> : (
+        <ul className="divide-y divide-ink-line">
+          {b.items.map((i, k) => {
+            const body = (
+              <>
+                {i.severity ? <span className={`mt-[6px] h-2 w-2 shrink-0 rounded-full ${SEV[i.severity]?.dot}`} aria-hidden /> : <span className="w-2 shrink-0" aria-hidden />}
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="text-[13.5px] font-medium text-ink">{i.title}</span>
+                    {(i.meta || i.at) && <span className="text-[12px] text-ink-soft">{i.meta}{i.at ? ` · ${ago(i.at)}` : ''}</span>}
+                  </span>
+                  {i.sub && <span className="mt-0.5 block text-[12.5px] leading-snug text-ink-soft">{i.sub}</span>}
+                </span>
+              </>
+            );
+            return (
+              <li key={k}>
+                {i.link
+                  ? <Link to={i.link} state={{ from: '/home' }} className="flex gap-3 px-4 py-2.5 hover:bg-surface-hover sm:px-5">{body}</Link>
+                  : <div className="flex gap-3 px-4 py-2.5 sm:px-5">{body}</div>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function AlertsBlock({ b, onAck, pending }) {
+  const nav = useNavigate();
+  return (
+    <Panel title={b.title} more={b.more}>
+      {b.items.length === 0 ? <p className="px-5 py-6 text-[13px] text-ink-soft">{b.empty}</p> : (
+        <ul className="divide-y divide-ink-line">
+          {b.items.map((a) => (
+            <li key={a.id} className="flex gap-3 px-4 py-3.5 sm:px-5">
+              <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${SEV[a.severity]?.dot}`} aria-hidden />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <h3 className="text-[13.5px] font-semibold leading-snug">{a.title}</h3>
+                  <span className="text-[12px] text-ink-soft">{SEV[a.severity]?.label} · {ago(a.created_at)}{a.escalated ? ' · moved up' : ''}</span>
+                </div>
+                {a.why && <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-soft">{a.why}</p>}
+                {a.action && <p className="mt-1 text-[12.5px]"><span className="text-ink-soft">Recommended: </span>{a.action}</p>}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {a.status === 'acknowledged'
+                    ? <span className="inline-flex items-center gap-1 text-[12.5px] text-sev-ok"><Check className="h-3.5 w-3.5" aria-hidden />Being handled by {a.ack_by}{a.ack_at ? ` since ${time(a.ack_at)}` : ''}</span>
+                    : (
+                      <button className="btn btn-primary h-7 px-2.5 text-[12.5px]" onClick={() => onAck(a)} disabled={pending === a.id} aria-disabled={pending === a.id}>
+                        {pending === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}Acknowledge
+                      </button>
+                    )}
+                  <button className="btn btn-line h-7 px-2.5 text-[12.5px]" onClick={() => nav(a.patient_id ? `/patients/${a.patient_id}` : `/alerts?focus=${a.id}`, { state: { from: '/home' } })}>
+                    {a.patient_id ? 'View patient' : 'View details'}
+                  </button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function PatientSearch() {
+  const nav = useNavigate();
+  const [q, setQ] = useState('');
+  return (
+    <form className="card flex items-center gap-2 px-3 py-2.5" onSubmit={(e) => { e.preventDefault(); nav(`/patients?q=${encodeURIComponent(q.trim())}`); }} role="search">
+      <Search className="h-4 w-4 text-ink-faint" aria-hidden />
+      <input className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-ink-faint" placeholder="Find a patient by name, UHID, IP number or phone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a patient" />
+      <button className="btn btn-primary" disabled={!q.trim()}>Search</button>
+    </form>
   );
 }
 
@@ -57,19 +161,21 @@ export default function Home() {
   const [err, setErr] = useState('');
   const [pending, setPending] = useState(null);
   const [hideBanner, setHideBanner] = useState(bannerHidden);
+
   const load = async () => {
     try { setD(await api('/home')); setErr(''); } catch (e) { setErr(e.message); }
   };
-  useAutoRefresh(load, 20000, ['alert']);
+  useAutoRefresh(load, 30000, ['alert']);
 
+  // Optimistic: the alert shows as being handled straight away and goes back if the server refuses.
   const ack = async (a) => {
     if (pending) return;
     setPending(a.id);
     const before = d;
-    setD({ ...d, needs: d.needs.map((x) => (x.id === a.id ? { ...x, status: 'acknowledged', ack_by: me.user.name, ack_at: new Date().toISOString() } : x)) });
+    const patch = (x) => (x.id === a.id ? { ...x, status: 'acknowledged', ack_by: me.user.name, ack_at: new Date().toISOString() } : x);
+    setD({ ...d, blocks: d.blocks.map((b) => (b.type === 'alerts' ? { ...b, items: b.items.map(patch) } : b)) });
     try {
-      const saved = await api(`/alerts/${a.id}/acknowledge`, { method: 'POST' });
-      setD((cur) => ({ ...cur, needs: cur.needs.map((x) => (x.id === a.id ? { ...x, ...saved } : x)) }));
+      await api(`/alerts/${a.id}/acknowledge`, { method: 'POST' });
       toast('Acknowledged. The alert stays open until it is resolved.');
       alertsChanged();
     } catch (e) {
@@ -84,25 +190,27 @@ export default function Home() {
   if (err && !d) return <ErrorState message={err} onRetry={load} />;
   if (!d) return <Loading rows={4} />;
   const first = me.user.name.replace(/^(Dr\.|Sr\.)\s*/, '').split(' ')[0];
-  const needs = [...d.needs].sort((x, y) => (x.status === 'acknowledged') - (y.status === 'acknowledged'));
-  const stillOpen = needs.filter((x) => x.status === 'open').length;
+  const kpis = d.blocks.find((b) => b.type === 'kpis');
+  const rest = d.blocks.filter((b) => b.type !== 'kpis' && b.type !== 'note');
+  const note = d.blocks.find((b) => b.type === 'note');
+  const leadership = me.user.modules.includes('command');
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-[24px] font-semibold leading-tight">{d.greeting}, {first}.</h1>
-        <p className="mt-1 text-[13.5px] text-ink-soft">
-          {needs.length ? `Here is what matters most at ${d.hospital} right now.` : `Nothing needs you right now at ${d.hospital}.`}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[24px] font-semibold leading-tight">{d.greeting}, {first}</h1>
+          <p className="mt-1 text-[13.5px] text-ink-soft">{d.title} · {d.hospital} · updated {time(d.asOf)}</p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 min-[900px]:grid-cols-4">
-        {d.facts.map((f) => (
-          <KpiCard key={f.label} label={f.label} value={f.money ? crore(f.value) : fmtNum(f.value)} />
-        ))}
-      </div>
+      {kpis && (
+        <div className={`grid grid-cols-2 gap-3 ${{ 5: 'min-[900px]:grid-cols-5', 6: 'min-[900px]:grid-cols-3 xl:grid-cols-6' }[kpis.items.length] || 'min-[900px]:grid-cols-4'}`}>
+          {kpis.items.map((k) => <KpiCard key={k.label} label={k.label} value={fmt(k.value, k.format)} note={k.note} tone={TONE[k.tone] || ''} />)}
+        </div>
+      )}
 
-      {!tour.active && !hideBanner && (
+      {leadership && !tour.active && !hideBanner && (
         <div className="card flex flex-wrap items-center gap-3 px-4 py-3">
           <div className="min-w-0 flex-1 text-[13.5px]"><span className="font-medium">New to Basil?</span> <span className="text-ink-soft">A two-minute tour shows each screen, one sentence at a time.</span></div>
           <button className="btn btn-primary" onClick={() => tour.start({ patientId: d.tourPatientId })}>Start tour</button>
@@ -110,22 +218,18 @@ export default function Home() {
         </div>
       )}
 
-      <section aria-labelledby="needs-title">
-        <div className="card overflow-hidden">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink-line px-4 py-3 sm:px-5">
-            <h2 id="needs-title" className="h-section">Needs your attention</h2>
-            {needs.length > 0 && <span className="text-[12.5px] text-ink-soft" aria-live="polite">{stillOpen} of {needs.length} still open</span>}
-          </div>
-          {needs.length === 0 ? <p className="px-5 py-8 text-center text-[13.5px] text-ink-soft">Nothing needs you right now.</p> : (
-            <ol className="divide-y divide-ink-line">
-              {needs.map((a) => <NeedCard key={a.id} a={a} modules={me.user.modules} onAck={ack} pending={pending === a.id} />)}
-            </ol>
-          )}
-        </div>
-        {d.openCount > stillOpen && me.user.modules.includes('alerts') && (
-          <Link to="/alerts" className="mt-3 inline-flex items-center gap-0.5 text-[13px] text-brand-600 hover:underline">{d.openCount} open alerts in total<ChevronRight className="h-4 w-4" aria-hidden /></Link>
-        )}
-      </section>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {rest.map((b, i) => {
+          if (b.type === 'search') return <div key={i} className="lg:col-span-2"><PatientSearch /></div>;
+          if (b.type === 'bars') return <Bars key={i} b={b} />;
+          if (b.type === 'trend') return <Trend key={i} b={b} />;
+          if (b.type === 'list') return <ListBlock key={i} b={b} />;
+          if (b.type === 'alerts') return <div key={i} className={b.items.length > 2 ? 'lg:col-span-2' : ''}><AlertsBlock b={b} onAck={ack} pending={pending} /></div>;
+          return null;
+        })}
+      </div>
+
+      {note && <p className="text-[12px] text-ink-soft">{note.text}</p>}
     </div>
   );
 }

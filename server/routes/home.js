@@ -4,10 +4,11 @@ import { requireModule, wrap } from '../auth.js';
 import { visibility } from './alerts.js';
 import { liveToday } from './command.js';
 import { istParts } from '../lib/time.js';
+import { homeFor } from '../home/views.js';
 
 const router = Router();
 
-// "Start here": the few things that need this person now, in plain words.
+// Home: a different first screen for each role (server/home/views.js). `needs` and `facts` remain for the guided tour.
 router.get('/', requireModule('home'), wrap(async (req, res) => {
   const params = [];
   const vis = visibility(req.user, params);
@@ -26,9 +27,13 @@ router.get('/', requireModule('home'), wrap(async (req, res) => {
   const vParams = [];
   const openCount = await one(`SELECT count(*)::int AS n FROM alerts a WHERE a.status='open' AND ${visibility(req.user, vParams)}`, vParams);
   const h = istParts().h;
+  const view = await homeFor(req.user);
   res.json({
     greeting: h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening',
     hospital: hospital.name,
+    title: view.title,
+    blocks: view.blocks,
+    asOf: new Date().toISOString(),
     needs,
     openCount: openCount.n,
     tourPatientId: firstPatient?.patient_id || null,

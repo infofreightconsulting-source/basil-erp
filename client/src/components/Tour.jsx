@@ -4,9 +4,9 @@ import { useAuth } from '../auth.jsx';
 
 // The guided tour: one plain sentence per stop, with Next and Back. Stops a role cannot open are skipped.
 const STOPS = [
-  { module: 'home', path: () => '/home', title: 'Start here', text: 'Basil watches the whole hospital every second. Each person sees only what needs them. This page shows what needs you right now.' },
-  { module: 'briefing', path: () => '/briefing', title: 'The morning briefing', text: 'Every morning the AI briefs leadership: what happened yesterday, what is happening now, and what needs attention. Press “Play briefing aloud”.' },
-  { module: 'command', path: () => '/command', title: 'The whole hospital, live', text: 'Every bed (each small square), every theatre, every rupee billed today. The line in the top bar pulses each time something happens anywhere in the hospital.' },
+  { module: 'home', path: () => '/home', title: 'Your home screen', text: 'Basil watches the whole hospital every second. Each role gets its own home screen: the CEO sees how the hospital is doing, a doctor sees her patients, security sees the doors.' },
+  { module: 'briefing', path: () => '/briefing', title: 'The morning briefing', text: 'Every morning the AI briefs leadership: what happened yesterday, what is happening now, and what needs attention. Press “Play briefing”.' },
+  { module: 'command', path: () => '/command', title: 'The whole hospital, live', text: 'Every bed (each small square), every theatre, every rupee billed today. The Live marker at the top counts every event as it happens anywhere in the hospital.' },
   { module: 'alerts', path: () => '/alerts', title: 'What the AI found', text: 'Open the top alert. Each one says what happened, why it matters and what to do, and names who it was sent to. If nobody responds in time, it moves up to the next person.' },
   { module: 'patients', path: (ctx) => (ctx.patientId ? `/patients/${ctx.patientId}` : '/patients'), title: 'The patient behind the alert', text: 'Here is the patient the AI flagged: the readings it spotted, before anyone opened the report. Every record opened is logged.' },
   { module: 'access', path: () => '/access', title: 'Doors and security', text: 'Who can enter each area depends on their role. Every door opening is recorded, and the AI flags anything unusual to Security.' },
