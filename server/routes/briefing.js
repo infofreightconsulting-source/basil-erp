@@ -25,6 +25,13 @@ router.get('/', requireModule('briefing'), wrap(async (req, res) => {
     one(`SELECT name FROM hospital`),
     many(`SELECT category, count(*)::int AS n FROM alerts WHERE status='open' GROUP BY category`),
   ]);
+  const [critical, actions, buildings] = await Promise.all([
+    many(`SELECT a.title, a.why FROM alerts a WHERE a.status='open' AND a.severity='critical' ORDER BY a.created_at DESC LIMIT 5`),
+    many(`SELECT a.title, a.action FROM alerts a WHERE a.status='open' AND a.action IS NOT NULL
+           ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, a.created_at DESC LIMIT 5`),
+    many(`SELECT bl.name, count(b.id)::int AS beds, count(b.id) FILTER (WHERE b.status='occupied')::int AS occupied
+            FROM buildings bl JOIN wards w ON w.building_id=bl.id JOIN beds b ON b.ward_id=w.id GROUP BY bl.id ORDER BY bl.id`),
+  ]);
   const h = istParts().h;
   const greeting = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const name = req.user.name?.replace(/^Dr\.\s*/, 'Doctor ').split(' ').slice(0, 2).join(' ') || '';
@@ -57,7 +64,35 @@ router.get('/', requireModule('briefing'), wrap(async (req, res) => {
     ...attention.map((a, i) => `${i + 1}. ${a}`),
     'That is all for now. I will keep watching.',
   ];
-  res.json({ greeting, day: y.day, yesterday, now, attention, script, voiceNote: 'Preview voice. The live system uses the founder\'s voice only with written consent, labelled as AI.' });
+  const pctOf = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+  const sections = [
+    { key: 'summary', title: 'Executive summary', lines: [yesterday[0], yesterday[1], now[0]] },
+    { key: 'critical', title: 'Critical alerts', lines: critical.length ? critical.map((c) => `${c.title}. ${c.why || ''}`.trim()) : ['No critical alerts are open.'] },
+    { key: 'clinical', title: 'Clinical overview', lines: [
+      `${live.inpatients} patients in the hospital; ${live.icu_occupied} of ${live.icu_total} critical-care beds in use (${pctOf(live.icu_occupied, live.icu_total)}%).`,
+      `Yesterday: ${y.admissions} admissions and ${y.discharges} discharges. Today so far: ${live.admissions_today} admissions, ${live.discharges_today} discharges.`,
+    ] },
+    { key: 'beds', title: 'Bed occupancy', lines: [
+      `Occupancy now ${occNow}% (${live.beds_occupied} of ${live.beds_total}); ${live.beds_vacant} free and ${live.beds_cleaning} being cleaned. Yesterday closed at ${y.occupancy_pct}%.`,
+      ...buildings.map((b) => `${b.name}: ${b.occupied} of ${b.beds} occupied (${pctOf(b.occupied, b.beds)}%).`),
+    ] },
+    { key: 'er', title: 'Emergency department', lines: [
+      `Yesterday ${y.er_visits} Emergency visits. Today so far ${live.er_today}; ${live.er_waiting} waiting to be seen${live.er_red_waiting ? `, ${live.er_red_waiting} of them red (most urgent)` : ''}.`,
+    ] },
+    { key: 'ot', title: 'Theatre operations', lines: [
+      `Yesterday ${y.surgeries} surgeries with ${y.ot_delays} late ${y.ot_delays === 1 ? 'start' : 'starts'}.`,
+      `Today: ${live.ot_done} of ${live.ot_total} done, ${live.ot_running} running${live.ot_delayed ? `, ${live.ot_delayed} running late` : ''}.`,
+    ] },
+    { key: 'finance', title: 'Financial performance', lines: [yesterday[3], yesterday[4], `Billed today so far ${crore(live.billed_today)}.`] },
+    { key: 'actions', title: 'Recommended actions', note: 'From the AI alerts. Each action is for the named team to confirm.', lines: actions.length ? actions.map((a) => `${a.action} (${a.title})`) : ['No actions pending.'] },
+  ];
+  const kpis = [
+    { label: 'Bed occupancy now', value: `${occNow}%` },
+    { label: 'Critical-care beds in use', value: `${live.icu_occupied}/${live.icu_total}` },
+    { label: 'Outpatients yesterday', value: y.op_visits.toLocaleString('en-IN') },
+    { label: 'Revenue yesterday', value: crore(y.revenue) },
+  ];
+  res.json({ greeting, day: y.day, generatedAt: new Date(), yesterday, now, attention, script, sections, kpis, voiceNote: 'Preview voice. The live system uses the founder\'s voice only with written consent, labelled as AI.' });
 }));
 
 export default router;

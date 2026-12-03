@@ -12,8 +12,11 @@ router.get('/', requireModule('home'), wrap(async (req, res) => {
   const params = [];
   const vis = visibility(req.user, params);
   const [needs, live, hospital, firstPatient] = await Promise.all([
-    many(`SELECT a.id, a.severity, a.category, a.title, a.why, a.action, a.patient_id, a.created_at FROM alerts a
-           WHERE a.status='open' AND ${vis}
+    // The three most important items. Ones already acknowledged in the last 12 hours stay visible (they are not resolved).
+    many(`SELECT a.id, a.rule, a.severity, a.category, a.title, a.explanation, a.why, a.action, a.patient_id, a.status,
+                 a.created_at, a.ack_at, a.ack_by, p.name AS patient_name
+            FROM alerts a LEFT JOIN patients p ON p.id=a.patient_id
+           WHERE ${vis} AND (a.status='open' OR (a.status='acknowledged' AND a.ack_at > now() - interval '12 hours'))
            ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, a.created_at DESC LIMIT 3`, params),
     liveToday(),
     one('SELECT name FROM hospital'),

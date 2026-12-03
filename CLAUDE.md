@@ -15,5 +15,5 @@ Product: AI-first hospital ERP for large hospitals, by PGSN Soft Tech Private Li
 - Node 22, Express, PostgreSQL (pg), Socket.IO; React 18 + Vite + Tailwind 3 + Recharts.
 - Schema changes: add a new numbered file in server/migrations (never edit an applied one).
 - The generator is deterministic (seeded RNG) so every reset looks the same.
-- Design tokens are in client/tailwind.config.cjs (basil greens, severity colours, bed colours). IBM Plex Sans. Plain, sentence-case copy written for hospital staff.
+- Design tokens are in client/tailwind.config.cjs (navy / blue brand scale, severity colours, bed colours). Inter for text, Space Grotesk for headings. Shared classes (card, btn-*, input, chip, h-section) live in client/src/index.css. Plain, sentence-case copy written for hospital staff.
 - Before pushing: `npm test`, `npm run build`, run locally, and screenshot the changed screens.

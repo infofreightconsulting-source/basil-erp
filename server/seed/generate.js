@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import { bulkInsert } from '../db.js';
 import { makeRng } from '../lib/rng.js';
 import { istAt, istMidnight, istDow, istDateStr, minutes, hours, days } from '../lib/time.js';
-import { LAB_TESTS, LAB_DP, labFlag, round, news2 } from '../lib/clinical.js';
+import { LAB_TESTS, LAB_DP, LAB_PLAIN, labFlag, round, news2 } from '../lib/clinical.js';
 import {
   BUILDINGS, DEPARTMENTS, WARDS, OT_ROOMS, ROLES, DEMO_USERS, DEMO_PASSWORD, NAME_GROUPS, CITIES,
   INSURERS, SCHEMES, CORPORATES, DIAGNOSES, ER_COMPLAINTS, PROCEDURES, ACCESS_ZONES,
@@ -460,30 +460,85 @@ export async function generate(client, opts = {}) {
   await bulkInsert(client, 'door_events', ['zone_id', 'staff_id', 'result', 'reason', 'at'], doorRows);
 
   // ---------- Historical AI alerts (last 30 days) — what the AI flagged and what staff did ----------
+  // Clinical history is tied to real (synthetic) stays, so the "Done" tab can show the patient's full report.
+  const staffName = (id) => staff[id - 1][2];
+  const pickOf = (role) => staffName(r.pick(staffByRole[role]));
+  const past = admissions.filter((a) => a.status === 'discharged');
   const hist = [];
-  const rules = [
-    ['lab.critical', 'critical', 'clinical', 'doctor', 'Critical lab value', 0.93],
-    ['vitals.news2', 'high', 'clinical', 'nurse', 'Early warning score rising', 0.86],
-    ['lab.trend.creatinine', 'high', 'clinical', 'doctor', 'Creatinine rising across reports', 0.81],
-    ['ops.bed_turnaround', 'medium', 'operations', 'housekeeping', 'Bed cleaning overdue', 0.9],
-    ['ops.er_wait', 'high', 'operations', 'md', 'Red-triage patient waiting', 0.95],
-    ['rev.unbilled', 'medium', 'revenue', 'cfo', 'Consumables used but not billed', 0.84],
-    ['rev.claim_risk', 'medium', 'revenue', 'cfo', 'Claim likely to be rejected', 0.78],
-    ['sec.denied_repeat', 'high', 'security', 'security', 'Repeated denied door access', 0.88],
-  ];
+  const rate = { clinical: [6, 14], operations: [8, 16], revenue: [3, 7], security: [2, 5] };
+  const outcomes = {
+    clinical: ['Treated; repeat test back in safe range', 'Medication changed by treating doctor', 'Reviewed at bedside; plan updated', 'Shifted to critical care for closer monitoring'],
+    operations: ['Done by the team on duty', 'Bed cleaned and released', 'Patient seen by the duty doctor', 'Later cases moved to a free theatre'],
+    revenue: ['Items added to the bill before closing', 'Enhancement request sent to the insurer', 'Missing documents attached to the claim'],
+    security: ['Checked on camera; staff member spoken to', 'Door closed; entry log checked'],
+  };
+  const dismissReasons = ['Known condition — already being managed', 'Already handled before the alert', 'Not relevant for this patient', 'Value expected after procedure'];
+  const sevFor = { 'lab.critical': 'critical', 'lab.trend.creatinine': 'high', 'vitals.news2': 'high', 'ops.bed_turnaround': 'medium', 'ops.er_wait': 'high', 'ops.ot_delay': 'medium', 'rev.unbilled': 'medium', 'rev.claim_risk': 'medium', 'sec.denied_repeat': 'high', 'sec.door': 'high' };
+  const precision = { 'lab.critical': 0.94, 'lab.trend.creatinine': 0.85, 'vitals.news2': 0.87, 'ops.bed_turnaround': 0.91, 'ops.er_wait': 0.96, 'ops.ot_delay': 0.89, 'rev.unbilled': 0.86, 'rev.claim_risk': 0.78, 'sec.denied_repeat': 0.91, 'sec.door': 0.9 };
+  const clinicalTemplate = (rule, a, at) => {
+    const pn = patients[a.patient_id - 1][3];
+    const doc = staffName(a.doctor_id);
+    if (rule === 'lab.critical') {
+      const [name, v, range, why] = r.pick([
+        ['potassium', `${round(r.float(6.1, 6.7), 1)} mmol/L`, '3.5–5.1', LAB_PLAIN.K.high],
+        ['sodium', `${r.int(117, 124)} mmol/L`, '135–145', LAB_PLAIN.NA.low],
+        ['haemoglobin', `${round(r.float(5.6, 6.8), 1)} g/dL`, '12–16', LAB_PLAIN.HB.low],
+        ['blood sugar', `${r.int(410, 520)} mg/dL`, '70–140', LAB_PLAIN.GLU.high],
+      ]);
+      return { title: `Dangerous ${name} result — ${pn}`, explanation: `${name.charAt(0).toUpperCase() + name.slice(1)} was ${v}. The safe range is ${range}. The AI flagged it as soon as the lab released it. Patient was in ${a.ward.name}, admitted for ${a.diagnosis.toLowerCase()}.`, why, action: `${doc} to review the patient now, start treatment and repeat the test.`, doc };
+    }
+    if (rule === 'lab.trend.creatinine') {
+      const v0 = round(r.float(0.8, 1.1), 2); const v2 = round(v0 * r.float(1.6, 2.1), 2);
+      return { title: `Kidneys getting worse — ${pn}`, explanation: `Creatinine (kidney function) rose in three reports: ${v0} → ${round((v0 + v2) / 2, 2)} → ${v2} mg/dL. Patient was in ${a.ward.name}.`, why: 'A rise this fast usually means acute kidney injury. Caught early, it can often be reversed by changing fluids or medicines.', action: `${doc} to review fluids and stop or adjust medicines that harm the kidneys.`, doc };
+    }
+    const sc = r.int(5, 7);
+    return { title: `Patient getting worse — ${pn}`, explanation: `The early warning score (NEWS2) rose to ${sc}. Signs: heart rate ${r.int(112, 128)}, oxygen level ${r.int(91, 94)}%. Patient was in ${a.ward.name}.`, why: sc >= 7 ? 'A score of 7 or more means the patient may become critically ill soon.' : 'A score of 5–6 means the patient is deteriorating and needs a doctor within the hour.', action: sc >= 7 ? 'Critical care team to assess now.' : `${doc} to review within 1 hour.`, doc, sev: sc >= 7 ? 'critical' : 'high' };
+  };
+  const otherTemplate = (rule) => {
+    if (rule === 'ops.bed_turnaround') { const bed = r.pick(beds); const m = r.int(62, 110); return { title: `Bed ${bed.code} not cleaned for ${m} minutes`, explanation: `The patient in bed ${bed.code} (${bed.ward.name}) left ${m} minutes earlier. The bed was still waiting to be cleaned.`, why: 'A bed that is not ready means a new patient waits in Emergency or in a corridor.', action: 'Housekeeping to clean the bed and mark it ready.', role: 'housekeeping', by: pickOf('housekeeping') }; }
+    if (rule === 'ops.er_wait') { const m = r.int(11, 19); return { title: `Very sick patient waiting ${m} minutes in Emergency`, explanation: `A patient with ${r.pick(ER_COMPLAINTS).toLowerCase()} was marked RED (most urgent) but had not been seen by a doctor after ${m} minutes.`, why: 'Red patients can die within minutes without treatment.', action: 'Emergency doctor on duty to see the patient now.', role: 'md', by: staffName(r.pick(doctorsByDept.EMER)) }; }
+    if (rule === 'ops.ot_delay') { const room = r.pick(OT_ROOMS)[0]; const m = r.int(35, 95); return { title: `${room} running ${m} minutes late`, explanation: `The ${r.pick(PROCEDURES[r.pick(Object.keys(PROCEDURES))]).toLowerCase()} in ${room} started ${m} minutes late.`, why: 'Every later operation in that theatre starts late.', action: 'OT manager to move the next cases to a free theatre or reschedule them.', role: 'coo', by: pickOf('admin_staff') }; }
+    if (rule === 'rev.unbilled') { const amt = r.int(18, 160) * 100; return { title: `₹${amt.toLocaleString('en-IN')} of items used but not billed`, explanation: 'At discharge, pharmacy and store issues did not match the final bill.', why: `The hospital would have lost ₹${amt.toLocaleString('en-IN')} if the bill had closed as it was.`, action: 'Billing desk to add these items before the bill is closed.', role: 'cfo', by: pickOf('admin_staff') }; }
+    if (rule === 'rev.claim_risk') { const amt = r.int(80, 420) * 1000; return { title: `Insurance might reject ₹${amt.toLocaleString('en-IN')}`, explanation: `The ${r.pick(INSURERS)} claim was missing ${r.pick(['an enhancement approval', 'the ICD-10 diagnosis code', 'supporting investigation reports'])}.`, why: 'Claims with this gap are often rejected or short-paid.', action: 'Insurance desk to fix the claim before submitting.', role: 'cfo', by: pickOf('admin_staff') }; }
+    if (rule === 'sec.denied_repeat') { const z = r.pick(ACCESS_ZONES); return { title: `Repeated attempts to enter ${z[1]}`, explanation: `A staff member without permission tried the ${z[1]} door 3 times in 30 minutes.`, why: 'Repeated attempts at a restricted door can mean someone is trying to get in where they should not be.', action: 'Security to check the camera and speak to the person.', role: 'security', by: pickOf('security') }; }
+    const z = r.pick(ACCESS_ZONES.filter((x) => x[3] === 'critical'));
+    return { title: `${z[1]} door left open`, explanation: `The ${z[1]} door was held open for over 60 seconds.`, why: 'While the door is open, anyone can walk in unrecorded.', action: 'Security on duty to close it and check the camera.', role: 'security', by: pickOf('security') };
+  };
   for (let off = -DETAIL_DAYS; off <= -1; off++) {
-    for (const [rule, sev, cat, role, title, precision] of rules) {
-      const n = r.int(rule.startsWith('ops') ? 6 : 2, rule.startsWith('ops') ? 14 : 8);
+    for (const [cat, [lo, hi]] of Object.entries(rate)) {
+      const n = r.int(lo, hi);
       for (let i = 0; i < n; i++) {
-        const at = istAt(off, 0, r.int(0, 1439), now);
-        const useful = r.chance(precision);
-        hist.push([rule, sev, cat, `${title} (resolved)`, 'Historical alert — see outcome.', '[]', cat === 'clinical' ? pickPatient('adult') : null, role,
-          useful ? 'resolved' : 'dismissed', useful ? 'Acted on' : r.pick(['Known condition — not new', 'Already being handled', 'Not relevant']),
-          at, new Date(at.getTime() + minutes(r.int(2, sev === 'critical' ? 9 : 40))), 'synthetic-history']);
+        let rule, t, patientId = null, at, route, routeStaff = null;
+        if (cat === 'clinical') {
+          const stays = past.filter((a) => dayOffsetOf(a.admitted_at) <= off && dayOffsetOf(a.discharged_at) >= off && a.ward.kind !== 'nicu');
+          const a = stays.length ? r.pick(stays) : r.pick(past);
+          rule = r.weighted([['lab.critical', 3], ['lab.trend.creatinine', 3], ['vitals.news2', 4]]);
+          t = clinicalTemplate(rule, a, null);
+          patientId = a.patient_id; routeStaff = a.doctor_id; route = rule === 'vitals.news2' ? 'nurse' : 'doctor';
+          const lo2 = Math.max(a.admitted_at.getTime(), istAt(off, 0, 0, now).getTime());
+          const hi2 = Math.min(a.discharged_at.getTime(), istAt(off, 23, 59, now).getTime());
+          at = new Date(hi2 > lo2 ? r.float(lo2, hi2) : lo2);
+          t.by = t.doc;
+        } else {
+          rule = cat === 'operations' ? r.weighted([['ops.bed_turnaround', 6], ['ops.er_wait', 2], ['ops.ot_delay', 2]])
+            : cat === 'revenue' ? r.weighted([['rev.unbilled', 3], ['rev.claim_risk', 2]])
+            : r.weighted([['sec.denied_repeat', 3], ['sec.door', 1]]);
+          t = otherTemplate(rule);
+          route = t.role;
+          at = istAt(off, 0, r.int(0, 1439), now);
+        }
+        const sev = t.sev || sevFor[rule];
+        const useful = r.chance(precision[rule]);
+        const ackAt = new Date(at.getTime() + minutes(r.int(2, sev === 'critical' ? 8 : 30)));
+        const closedAt = new Date(ackAt.getTime() + minutes(r.int(10, 180)));
+        hist.push([rule, sev, cat, t.title, t.explanation, t.why, t.action, '[]', patientId, route, routeStaff,
+          useful ? 'resolved' : 'dismissed', useful ? r.pick(outcomes[cat]) : r.pick(dismissReasons),
+          at, useful ? ackAt : null, useful ? t.by : null, closedAt, t.by, closedAt, t.by]);
       }
     }
   }
-  await bulkInsert(client, 'alerts', ['rule', 'severity', 'category', 'title', 'explanation', 'evidence', 'patient_id', 'route_role', 'status', 'outcome_note', 'created_at', 'acted_at', 'acted_by'], hist);
+  await bulkInsert(client, 'alerts', ['rule', 'severity', 'category', 'title', 'explanation', 'why', 'action', 'evidence', 'patient_id', 'route_role', 'route_staff_id',
+    'status', 'outcome_note', 'created_at', 'ack_at', 'ack_by', 'closed_at', 'closed_by', 'acted_at', 'acted_by'], hist);
 
   // ---------- A few open revenue and security findings, so Finance and Security see work on first sign-in ----------
   const todayDis = admissions.filter((a) => a.status === 'discharged' && a.discharged_at > istMidnight(0, now)).slice(-6);

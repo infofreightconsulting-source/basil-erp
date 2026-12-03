@@ -33,17 +33,17 @@ export function TourProvider({ children }) {
     <TourCtx.Provider value={{ start, active: step >= 0 }}>
       {children}
       {stop && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t-4 border-basil-600 bg-white shadow-[0_-6px_24px_rgba(15,42,31,0.18)]" role="dialog" aria-label="Guided tour">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t-4 border-brand-600 bg-white shadow-pop md:left-[248px]" role="dialog" aria-label="Guided tour">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4">
             <div className="min-w-0 flex-1">
-              <div className="text-xs text-ink-faint">Guided tour · step {step + 1} of {stops.length}</div>
-              <div className="mt-0.5 text-lg font-semibold">{stop.title}</div>
+              <div className="text-xs font-medium text-brand-700">Guided tour · step {step + 1} of {stops.length}</div>
+              <div className="mt-0.5 font-display text-lg font-semibold">{stop.title}</div>
               <p className="mt-0.5 max-w-3xl text-[15px] leading-snug text-ink-soft">{stop.text}</p>
             </div>
             <div className="flex items-center gap-2">
-              <button className="btn btn-ghost" onClick={() => setStep(-1)}>End tour</button>
+              {step < stops.length - 1 && <button className="btn btn-ghost" onClick={() => setStep(-1)}>Skip</button>}
               {step > 0 && <button className="btn btn-line" onClick={() => go(step - 1)}>Back</button>}
-              <button className="btn btn-primary px-5" onClick={() => go(step + 1)} autoFocus>{step === stops.length - 1 ? 'Finish' : 'Next'}</button>
+              <button className="btn btn-primary px-6" onClick={() => go(step + 1)} autoFocus>{step === stops.length - 1 ? 'Finish' : 'Next'}</button>
             </div>
           </div>
         </div>

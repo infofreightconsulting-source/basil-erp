@@ -64,4 +64,17 @@ router.get('/overview', requireModule('command'), wrap(async (req, res) => {
   res.json({ hospital, live, yesterday, avg7, buildings, wards, deptOp, trend, events, alerts });
 }));
 
+// Bed-level detail for hover/focus on the bed map. Patient names only for roles allowed to open patient records.
+router.get('/beds', requireModule('command'), wrap(async (req, res) => {
+  const role = await one('SELECT modules FROM roles WHERE code=$1', [req.user.role]);
+  const showPatient = role?.modules.includes('patients');
+  const rows = await many(
+    `SELECT b.id, b.code, b.ward_id, b.status, round(extract(epoch FROM now()-b.status_since)/60)::int AS mins,
+            ${showPatient ? 'p.name AS patient, a.diagnosis' : 'NULL AS patient, NULL AS diagnosis'}
+       FROM beds b LEFT JOIN admissions a ON a.bed_id=b.id AND a.status='admitted' LEFT JOIN patients p ON p.id=a.patient_id
+      ORDER BY b.ward_id, b.code`,
+  );
+  res.json({ beds: rows });
+}));
+
 export default router;

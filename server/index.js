@@ -37,9 +37,11 @@ app.get('/api/health', async (req, res) => {
     res.status(503).json({ ok: false });
   }
 });
-app.use('/api', (req, res, next) => (ready && !resetting ? next() : res.status(503).json({ error: resetting ? 'The demo is being reset. Back in a few seconds.' : 'Starting up…' })));
+app.use('/api', (req, res, next) => (ready && !resetting) || req.path === '/meta' ? next() : res.status(503).json({ error: resetting ? 'The demo is being reset. Back in a few seconds.' : 'Starting up…' }));
 
 app.post('/api/auth/login', wrap(login));
+// Public: whether this is the demo environment (demo sign-in cards are shown only there).
+app.get('/api/meta', (req, res) => res.json({ demo: process.env.DEMO_MODE !== 'off' }));
 app.use('/api', requireAuth);
 app.get('/api/me', wrap(async (req, res) => {
   const u = await one(`SELECT u.username, u.display_name AS name, u.title, u.role_code AS role, r.modules, r.name AS role_name

@@ -1,42 +1,48 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
+import { useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ResponsiveContainer, ComposedChart, Bar, BarChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend, LabelList } from 'recharts';
+import {
+  BedDouble, HeartPulse, Stethoscope, Siren, Scissors, IndianRupee, Play, BellRing, Activity, FlaskConical, DoorOpen,
+  Sparkles, ArrowRight, Building2,
+} from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAutoRefresh, useLive } from '../components/live.js';
-import { SevTag, Loading } from '../components/Bits.jsx';
+import { SevTag, KpiCard, Loading, ErrorState, Section } from '../components/Bits.jsx';
 import { crore, fmtNum, pct, time, ago, CATEGORY } from '../util.js';
 
-function Vital({ label, value, unit, note, tone }) {
-  return (
-    <div className="min-w-0 px-5 py-4">
-      <div className="text-xs text-ink-soft">{label}</div>
-      <div className="mt-1 flex items-baseline gap-1.5">
-        <span className={`num text-[28px] font-semibold leading-none tracking-tight ${tone || ''}`}>{value}</span>
-        {unit && <span className="text-sm text-ink-faint">{unit}</span>}
-      </div>
-      {note && <div className="mt-1.5 text-xs leading-snug text-ink-faint">{note}</div>}
-    </div>
-  );
-}
+const BED_LABEL = { occupied: 'Occupied', cleaning: 'Being cleaned', vacant: 'Free', blocked: 'Blocked' };
+const EVENT_ICON = { OP: Stethoscope, Laboratory: FlaskConical, Nursing: Activity, Emergency: Siren, Inpatient: BedDouble, Housekeeping: Sparkles, 'Operation theatre': Scissors, 'Access control': DoorOpen, 'AI monitor': BellRing };
+const EVENT_STATUS = {
+  'op.checkin': ['Checked in', 'text-brand-700'], 'lab.result': ['Resulted', 'text-brand-700'], 'vitals.recorded': ['Recorded', 'text-brand-700'],
+  'er.arrival': ['Arrived', 'text-sev-high'], 'ip.discharge': ['Discharged', 'text-sev-ok'], 'ip.admit': ['Admitted', 'text-brand-700'],
+  'bed.ready': ['Ready', 'text-sev-ok'], 'ot.started': ['Started', 'text-brand-700'], 'ot.completed': ['Completed', 'text-sev-ok'],
+  'door.granted': ['Granted', 'text-sev-ok'], 'door.denied': ['Denied', 'text-sev-critical'], 'door.held_open': ['Held open', 'text-sev-high'],
+};
+const statusOf = (e) => {
+  if (e.type === 'lab.result' && /\((critical)\)/.test(e.summary)) return ['Critical result', 'text-sev-critical'];
+  if (e.type === 'lab.result' && /\((high|low)\)/.test(e.summary)) return ['Abnormal', 'text-sev-high'];
+  return EVENT_STATUS[e.type] || (e.type.startsWith('alert.') ? ['Alert updated', 'text-brand-700'] : ['Recorded', 'text-ink-soft']);
+};
 
-function compare(now, then, unitWord = '') {
-  if (!then) return '';
-  const d = Math.round(((now - then) / then) * 100);
-  return `${d >= 0 ? '+' : '−'}${Math.abs(d)}% vs yesterday${unitWord}`;
-}
-
-function WardRow({ w }) {
-  const squares = [
-    ...Array(w.occupied).fill('occupied'), ...Array(w.cleaning).fill('cleaning'),
-    ...Array(w.blocked).fill('blocked'), ...Array(w.vacant).fill('vacant'),
-  ];
+function WardRow({ w, beds }) {
+  const list = beds || [];
+  const order = { occupied: 0, cleaning: 1, blocked: 2, vacant: 3 };
+  const sorted = [...list].sort((a, b) => order[a.status] - order[b.status]);
+  const occ = pct(w.occupied, w.beds);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_56px] items-center gap-x-3 gap-y-1 py-1 md:grid-cols-[minmax(0,180px)_56px_1fr]">
-      <div className="truncate text-[13px] text-ink-soft" title={w.name}>{w.name}</div>
-      <div className="num text-right text-[13px]">{w.occupied}/{w.beds}</div>
-      <div className="col-span-2 flex flex-wrap gap-[3px] md:col-span-1">
-        {squares.map((s, i) => <span key={i} className={`h-[9px] w-[9px] rounded-[2px] bg-bed-${s}`} />)}
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 rounded-lg px-2 py-1.5 hover:bg-brand-50 md:grid-cols-[200px_96px_1fr]" tabIndex={0}
+      aria-label={`${w.name}: ${w.occupied} of ${w.beds} occupied, ${w.cleaning} being cleaned, ${w.vacant} free, ${w.blocked} blocked`}>
+      <div className="truncate text-sm font-medium" title={w.name}>{w.name}</div>
+      <div className="num text-right text-sm text-ink-soft md:text-left">{w.occupied}/{w.beds} <span className="text-ink-faint">· {occ}%</span></div>
+      <div className="col-span-2 flex flex-wrap gap-[3px] md:col-span-1" aria-hidden>
+        {sorted.length
+          ? sorted.map((b) => (
+            <span key={b.id} className={`h-[11px] w-[11px] rounded-[3px] bg-bed-${b.status}`}
+              title={`Bed ${b.code} · ${BED_LABEL[b.status]} for ${b.mins < 60 ? `${b.mins} min` : `${Math.round(b.mins / 60)} h`}${b.patient ? ` · ${b.patient} — ${b.diagnosis}` : ''}`} />
+          ))
+          : [...Array(w.occupied).fill('occupied'), ...Array(w.cleaning).fill('cleaning'), ...Array(w.blocked).fill('blocked'), ...Array(w.vacant).fill('vacant')]
+            .map((s, i) => <span key={i} className={`h-[11px] w-[11px] rounded-[3px] bg-bed-${s}`} />)}
       </div>
     </div>
   );
@@ -44,137 +50,158 @@ function WardRow({ w }) {
 
 export default function Command() {
   const { me } = useAuth();
+  const nav = useNavigate();
   const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  const [beds, setBeds] = useState({});
   const [events, setEvents] = useState([]);
+  const [buffer, setBuffer] = useState([]);
   const [updated, setUpdated] = useState(null);
-  useAutoRefresh(async () => {
-    const r = await api('/command/overview');
-    setD(r);
-    setEvents(r.events);
-    setUpdated(new Date());
-  }, 20000, ['alert']);
-  useLive('event', (e) => setEvents((list) => [{ ...e, fresh: true }, ...list].slice(0, 40)));
+  const feedRef = useRef(null);
 
-  if (!d) return <Loading />;
+  const load = async () => {
+    try {
+      const [r, b] = await Promise.all([api('/command/overview'), api('/command/beds')]);
+      setD(r);
+      const byWard = {};
+      for (const x of b.beds) (byWard[x.ward_id] ||= []).push(x);
+      setBeds(byWard);
+      setEvents((cur) => (cur.length ? cur : r.events));
+      setUpdated(new Date());
+      setErr('');
+    } catch (e) { setErr(e.message); }
+  };
+  useAutoRefresh(load, 20000, ['alert']);
+  // New events wait above the list while someone is reading further down, so the text never jumps.
+  useLive('event', (e) => {
+    const reading = feedRef.current && feedRef.current.scrollTop > 8;
+    if (reading) setBuffer((b) => [{ ...e, fresh: true }, ...b].slice(0, 50));
+    else setEvents((list) => [{ ...e, fresh: true }, ...list].slice(0, 60));
+  });
+  const showBuffered = () => { setEvents((l) => [...buffer, ...l].slice(0, 60)); setBuffer([]); feedRef.current?.scrollTo({ top: 0 }); };
+
+  if (err && !d) return <ErrorState message={err} onRetry={load} />;
+  if (!d) return <Loading rows={5} />;
   const { live, yesterday: y } = d;
   const occ = pct(live.beds_occupied, live.beds_total);
-  const wardsBy = (bid) => d.wards.filter((w) => w.building_id === bid);
   const trend = d.trend.map((t) => ({ ...t, revenueCr: Math.round((t.revenue / 1e7) * 100) / 100 }));
+  const vs = (now, then) => (then ? `${now >= then ? '+' : '−'}${Math.abs(Math.round(((now - then) / then) * 100))}% vs 7-day average` : '');
 
   return (
-    <div className="pb-10">
-      <div className="flex flex-wrap items-end justify-between gap-3 px-6 pb-4 pt-6">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{d.hospital.name}</h1>
-          <p className="mt-1 text-sm text-ink-soft">{d.hospital.city} · {d.hospital.beds_total} beds · live{updated ? `, updated ${time(updated)}` : ''}</p>
+          <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight">Command centre</h1>
+          <p className="mt-1.5 text-[15px] text-ink-soft">{d.hospital.name}, {d.hospital.city} · {d.hospital.beds_total} beds{updated ? ` · updated ${time(updated)}` : ''}</p>
         </div>
-        {me.user.modules.includes('briefing') && <Link to="/briefing" className="btn btn-primary">Play the morning briefing</Link>}
+        {me.user.modules.includes('briefing') && <Link to="/briefing" className="btn btn-primary px-5 py-2.5"><Play className="h-4 w-4" aria-hidden />Play the morning briefing</Link>}
       </div>
 
-      <div className="mx-6 grid grid-cols-2 divide-ink-line overflow-hidden rounded-lg border border-ink-line bg-white md:grid-cols-3 md:divide-x xl:grid-cols-6">
-        <Vital label="Inpatients" value={fmtNum(live.inpatients)} unit={`· ${occ}%`} note={`${live.beds_vacant} beds free, ${live.beds_cleaning} being cleaned`} />
-        <Vital label="ICU beds in use" value={`${live.icu_occupied}/${live.icu_total}`} note={`${pct(live.icu_occupied, live.icu_total)}% of critical care beds`} tone={live.icu_occupied / live.icu_total > 0.92 ? 'text-sev-high' : ''} />
-        <Vital label="Outpatients today" value={fmtNum(live.op_today)} note={`${live.op_waiting} waiting now · avg wait ${live.op_wait_min} min`} />
-        <Vital label="Emergency today" value={fmtNum(live.er_today)} note={live.er_red_waiting ? `${live.er_red_waiting} red-triage waiting` : `${live.er_waiting} waiting to be seen`} tone={live.er_red_waiting ? 'text-sev-critical' : ''} />
-        <Vital label="Theatres" value={`${live.ot_done}/${live.ot_total}`} unit="done" note={`${live.ot_running} running${live.ot_delayed ? ` · ${live.ot_delayed} late` : ''}`} tone={live.ot_delayed ? 'text-sev-high' : ''} />
-        <Vital label="Billed today" value={crore(live.billed_today)} note={`${crore(live.collected_today)} collected · yesterday ${crore(y.revenue)}`} />
+      <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2 min-[900px]:grid-cols-3 2xl:grid-cols-6">
+        <KpiCard icon={BedDouble} tint="bg-blue-100 text-blue-700" label="Inpatients" value={fmtNum(live.inpatients)} unit={`${occ}% full`} note={`${live.beds_vacant} beds free · ${live.beds_cleaning} being cleaned`} />
+        <KpiCard icon={HeartPulse} tint="bg-rose-100 text-rose-700" label="ICU beds in use" value={`${live.icu_occupied}/${live.icu_total}`} note={`${pct(live.icu_occupied, live.icu_total)}% of critical-care beds`} tone={live.icu_occupied / live.icu_total > 0.92 ? 'text-sev-high' : ''} />
+        <KpiCard icon={Stethoscope} tint="bg-indigo-100 text-indigo-700" label="Outpatients today" value={fmtNum(live.op_today)} note={`${live.op_waiting} waiting now · average wait ${live.op_wait_min} min`} />
+        <KpiCard icon={Siren} tint="bg-amber-100 text-amber-800" label="Emergency today" value={fmtNum(live.er_today)} note={live.er_red_waiting ? `${live.er_red_waiting} red-triage waiting` : `${live.er_waiting} waiting to be seen`} tone={live.er_red_waiting ? 'text-sev-critical' : ''} />
+        <KpiCard icon={Scissors} tint="bg-sky-100 text-sky-700" label="Theatres" value={`${live.ot_done}/${live.ot_total}`} unit="done" note={`${live.ot_running} running${live.ot_delayed ? ` · ${live.ot_delayed} running late` : ''}`} />
+        <KpiCard icon={IndianRupee} tint="bg-emerald-100 text-emerald-700" label="Billed today" value={crore(live.billed_today)} note={`${crore(live.collected_today)} collected · yesterday ${crore(y.revenue)}`} />
       </div>
 
-      <div className="mx-6 mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <section className="panel p-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="panel-title">Every bed, right now</h2>
-            <div className="flex gap-4 text-xs text-ink-soft">
-              {[['occupied', 'Occupied'], ['cleaning', 'Being cleaned'], ['vacant', 'Free'], ['blocked', 'Blocked']].map(([k, l]) => (
-                <span key={k} className="flex items-center gap-1.5"><span className={`h-[9px] w-[9px] rounded-[2px] bg-bed-${k}`} />{l}</span>
-              ))}
-            </div>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Section title="Every bed, right now" icon={BedDouble} action={
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-soft">
+            {Object.entries(BED_LABEL).map(([k, l]) => <span key={k} className="flex items-center gap-1.5"><span className={`h-3 w-3 rounded-[3px] bg-bed-${k}`} aria-hidden />{l}</span>)}
           </div>
-          <div className="mt-4 space-y-5">
+        }>
+          <p className="-mt-1 mb-4 text-[13px] text-ink-soft">Each square is one bed. Hover over a bed to see its details.</p>
+          <div className="space-y-5">
             {d.buildings.map((b) => (
-              <div key={b.id}>
-                <div className="mb-1.5 flex items-baseline justify-between border-b border-ink-line pb-1.5">
-                  <span className="text-sm font-semibold">{b.name}</span>
-                  <span className="num text-xs text-ink-soft">{b.occupied} of {b.beds} occupied · {pct(b.occupied, b.beds)}%</span>
+              <div key={b.id} className="rounded-xl border border-ink-line p-3 sm:p-4">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 px-2">
+                  <h3 className="flex items-center gap-2 font-display text-base font-semibold"><Building2 className="h-4 w-4 text-brand-600" aria-hidden />{b.name}</h3>
+                  <span className="num text-[13px] text-ink-soft">{b.occupied} of {b.beds} occupied · {pct(b.occupied, b.beds)}%</span>
                 </div>
-                {wardsBy(b.id).map((w) => <WardRow key={w.id} w={w} />)}
+                {d.wards.filter((w) => w.building_id === b.id).map((w) => <WardRow key={w.id} w={w} beds={beds[w.id]} />)}
               </div>
             ))}
           </div>
-        </section>
+        </Section>
 
-        <div className="flex min-w-0 flex-col gap-5">
-          <section className="panel">
-            <div className="flex items-baseline justify-between px-5 pt-4">
-              <h2 className="panel-title">What the AI is flagging</h2>
-              {me.user.modules.includes('alerts') && <Link to="/alerts" className="text-sm text-basil-700 hover:underline">Open all {live.alerts_open}</Link>}
-            </div>
-            <ul className="mt-2 divide-y divide-ink-line">
-              {d.alerts.length === 0 && <li className="px-5 py-6 text-sm text-ink-faint">Nothing needs attention right now.</li>}
-              {d.alerts.map((a) => (
-                <li key={a.id} className="px-5 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <SevTag severity={a.severity} />
-                    <span className="text-xs text-ink-faint">{CATEGORY[a.category]} · {ago(a.created_at)}{a.escalated ? ' · escalated' : ''}</span>
-                  </div>
-                  <p className="mt-1 text-sm font-medium leading-snug">{a.title}</p>
-                  {a.why && <p className="mt-0.5 text-xs leading-snug text-ink-soft">{a.why}</p>}
-                </li>
-              ))}
-            </ul>
-          </section>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section title="What the AI is flagging" icon={BellRing} action={me.user.modules.includes('alerts') && <Link to="/alerts" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">View all alerts ({live.alerts_open})<ArrowRight className="h-4 w-4" aria-hidden /></Link>}>
+            {d.alerts.length === 0 ? <p className="text-[15px] text-ink-soft">Nothing needs attention right now.</p> : (
+              <ul className="space-y-2.5">
+                {d.alerts.map((a) => (
+                  <li key={a.id}>
+                    <button onClick={() => me.user.modules.includes('alerts') && nav(`/alerts?focus=${a.id}`)}
+                      className="w-full rounded-xl border border-ink-line p-3.5 text-left transition hover:border-brand-600 hover:bg-brand-50">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <SevTag severity={a.severity} />
+                        <span className="text-xs text-ink-soft">{CATEGORY[a.category]} · {ago(a.created_at)}{a.escalated ? ' · moved up' : ''}</span>
+                      </div>
+                      <p className="mt-1.5 text-[15px] font-semibold leading-snug">{a.title}</p>
+                      {a.why && <p className="mt-0.5 text-[13px] leading-snug text-ink-soft">{a.why}</p>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
 
-          <section className="panel flex min-h-0 flex-1 flex-col">
-            <div className="flex items-baseline justify-between px-5 pt-4">
-              <h2 className="panel-title">Live across the hospital</h2>
-              <span className="num text-xs text-ink-faint">{fmtNum(live.events_today)} events today</span>
-            </div>
-            <ul className="mt-2 max-h-[420px] divide-y divide-ink-line overflow-y-auto">
-              {events.map((e) => (
-                <li key={e.id} className={`grid grid-cols-[44px_1fr] gap-2 px-5 py-2 ${e.fresh ? 'flash' : ''}`}>
-                  <span className="num pt-px text-xs text-ink-faint">{time(e.created_at)}</span>
-                  <span className="text-[13px] leading-snug"><span className="text-ink-faint">{e.module} · </span>{e.summary}</span>
-                </li>
-              ))}
+          <Section title="Live across the hospital" icon={Activity} className="flex min-h-0 flex-1 flex-col" action={<span className="num text-[13px] text-ink-soft">{fmtNum(live.events_today)} events today</span>}>
+            {buffer.length > 0 && (
+              <button onClick={showBuffered} className="mb-2 w-full rounded-lg bg-brand-100 py-1.5 text-sm font-semibold text-brand-700">{buffer.length} new {buffer.length === 1 ? 'event' : 'events'} · show</button>
+            )}
+            <ul ref={feedRef} className="-mx-2 max-h-[460px] divide-y divide-ink-line overflow-y-auto" aria-live="off">
+              {events.map((e) => {
+                const Icon = EVENT_ICON[e.module] || Activity;
+                const [label, cls] = statusOf(e);
+                return (
+                  <li key={e.id} className={`grid grid-cols-[28px_1fr] gap-3 px-2 py-2.5 ${e.fresh ? 'flash' : ''}`}>
+                    <span className="mt-0.5 grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-700"><Icon className="h-3.5 w-3.5" aria-hidden /></span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 text-xs text-ink-soft"><span className="num">{time(e.created_at)}</span><span>· {e.module}</span><span className={`ml-auto font-semibold ${cls}`}>{label}</span></div>
+                      <p className="mt-0.5 text-sm leading-snug">{e.summary}</p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
-          </section>
+          </Section>
         </div>
       </div>
 
-      <div className="mx-6 mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <section className="panel p-5">
-          <h2 className="panel-title">Outpatients by department today</h2>
-          <div className="mt-4 space-y-2">
-            {d.deptOp.map((x) => (
-              <div key={x.name} className="grid grid-cols-[150px_1fr_44px] items-center gap-3 text-[13px]">
-                <span className="truncate text-ink-soft" title={x.name}>{x.name}</span>
-                <span className="h-2.5 rounded-sm bg-basil-100">
-                  <span className="block h-2.5 rounded-sm bg-basil-700" style={{ width: `${(x.visits / d.deptOp[0].visits) * 100}%` }} />
-                </span>
-                <span className="num text-right">{x.visits}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="panel p-5">
-          <div className="flex items-baseline justify-between">
-            <h2 className="panel-title">Last 30 days: revenue and outpatient visits</h2>
-            <span className="text-xs text-ink-faint">Yesterday {compare(y.revenue, d.avg7.revenue).replace('yesterday', 'the 7-day average')}</span>
-          </div>
-          <div className="mt-3 h-64">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <Section title="Outpatients by department today" icon={Stethoscope}>
+          <div style={{ height: Math.max(260, d.deptOp.length * 34) }}>
             <ResponsiveContainer>
-              <ComposedChart data={trend} margin={{ top: 6, right: 4, left: -8, bottom: 0 }}>
-                <CartesianGrid stroke="#E7ECE9" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#7C8A85' }} interval={4} tickLine={false} axisLine={false} />
-                <YAxis yAxisId="r" tick={{ fontSize: 11, fill: '#7C8A85' }} tickLine={false} axisLine={false} unit=" Cr" />
-                <YAxis yAxisId="o" orientation="right" tick={{ fontSize: 11, fill: '#7C8A85' }} tickLine={false} axisLine={false} />
-                <Tooltip formatter={(v, n) => (n === 'Revenue' ? [`₹${v} Cr`, n] : [fmtNum(v), n])} contentStyle={{ fontSize: 12, borderRadius: 6 }} />
-                <Bar yAxisId="r" dataKey="revenueCr" name="Revenue" fill="#9CC7AE" radius={[2, 2, 0, 0]} />
-                <Line yAxisId="o" dataKey="op_visits" name="Outpatient visits" stroke="#173B2D" strokeWidth={2} dot={false} />
+              <BarChart data={d.deptOp} layout="vertical" margin={{ top: 0, right: 40, left: 8, bottom: 16 }}>
+                <CartesianGrid stroke="#E5EDF9" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 12, fill: '#475C7A' }} tickLine={false} axisLine={false} label={{ value: 'Patients seen or waiting', position: 'insideBottom', offset: -8, fill: '#475C7A', fontSize: 12 }} />
+                <YAxis type="category" dataKey="name" width={170} tick={{ fontSize: 13, fill: '#0B1B3F' }} tickLine={false} axisLine={false} />
+                <Tooltip cursor={{ fill: '#EEF3FB' }} contentStyle={{ fontSize: 13, borderRadius: 10, borderColor: '#D5E2F5' }} formatter={(v) => [fmtNum(v), 'Outpatients']} />
+                <Bar dataKey="visits" fill="#2563EB" radius={[0, 6, 6, 0]} barSize={18}>
+                  <LabelList dataKey="visits" position="right" style={{ fontSize: 12, fill: '#0B1B3F', fontWeight: 600 }} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Section>
+        <Section title="Last 30 days: revenue and outpatient visits" icon={IndianRupee} action={<span className="text-[13px] text-ink-soft">Yesterday {vs(y.revenue, d.avg7.revenue)}</span>}>
+          <div className="h-80">
+            <ResponsiveContainer>
+              <ComposedChart data={trend} margin={{ top: 8, right: 8, left: 4, bottom: 16 }}>
+                <CartesianGrid stroke="#E5EDF9" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#475C7A' }} interval={4} tickLine={false} axisLine={false} label={{ value: 'Date', position: 'insideBottom', offset: -8, fill: '#475C7A', fontSize: 12 }} />
+                <YAxis yAxisId="r" tick={{ fontSize: 12, fill: '#475C7A' }} tickLine={false} axisLine={false} label={{ value: 'Revenue (₹ crore)', angle: -90, position: 'insideLeft', fill: '#475C7A', fontSize: 12, dy: 50 }} />
+                <YAxis yAxisId="o" orientation="right" tick={{ fontSize: 12, fill: '#475C7A' }} tickLine={false} axisLine={false} label={{ value: 'Outpatient visits', angle: 90, position: 'insideRight', fill: '#475C7A', fontSize: 12, dy: 45 }} />
+                <Tooltip formatter={(v, n) => (n === 'Revenue (₹ crore)' ? [`₹${v} crore`, 'Revenue'] : [fmtNum(v), n])} contentStyle={{ fontSize: 13, borderRadius: 10, borderColor: '#D5E2F5' }} />
+                <Legend verticalAlign="top" height={30} wrapperStyle={{ fontSize: 13 }} />
+                <Bar yAxisId="r" dataKey="revenueCr" name="Revenue (₹ crore)" fill="#93B4F5" radius={[4, 4, 0, 0]} />
+                <Line yAxisId="o" dataKey="op_visits" name="Outpatient visits" stroke="#0B1B3F" strokeWidth={2.4} dot={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-        </section>
+        </Section>
       </div>
     </div>
   );

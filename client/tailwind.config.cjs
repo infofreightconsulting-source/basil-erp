@@ -4,13 +4,19 @@ module.exports = {
   safelist: ['bg-bed-occupied', 'bg-bed-vacant', 'bg-bed-cleaning', 'bg-bed-blocked'],
   theme: {
     extend: {
-      fontFamily: { sans: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'] },
-      colors: {
-        basil: { 950: '#0F2A1F', 900: '#173B2D', 800: '#1F4D3A', 700: '#2A6249', 600: '#3B7D5E', 300: '#9CC7AE', 100: '#E3EFE7', 50: '#F4F7F5' },
-        ink: { DEFAULT: '#1B2622', soft: '#4A5853', faint: '#7C8A85', line: '#DCE3DF' },
-        sev: { critical: '#C2372F', high: '#C9801A', medium: '#3A67A8', ok: '#2F8A5B', info: '#6B7A75' },
-        bed: { occupied: '#2A6249', vacant: '#D7E4DC', cleaning: '#E0A43A', blocked: '#9AA5A1' },
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['"Space Grotesk"', 'Inter', 'system-ui', 'sans-serif'],
       },
+      colors: {
+        // Navy and blue: navy #0B1B3F for structure, blue #2563EB for actions, cyan #7DD3FC accent.
+        brand: { 950: '#071330', 900: '#0B1B3F', 800: '#13285A', 700: '#1D4ED8', 600: '#2563EB', 300: '#7DD3FC', 200: '#BFD3F6', 100: '#DCE8FB', 50: '#EEF3FB' },
+        ink: { DEFAULT: '#0B1B3F', soft: '#475C7A', faint: '#62748F', line: '#D5E2F5' },
+        sev: { critical: '#DC2626', high: '#B45309', highDot: '#F59E0B', medium: '#2563EB', ok: '#1B7F4B', info: '#62748F' },
+        bed: { occupied: '#1D4ED8', vacant: '#DCE8FB', cleaning: '#F59E0B', blocked: '#94A3B8' },
+      },
+      borderRadius: { card: '16px' },
+      boxShadow: { card: '0 1px 2px rgba(11,27,63,0.04), 0 4px 16px rgba(11,27,63,0.05)', pop: '0 12px 32px rgba(11,27,63,0.16)' },
     },
   },
   plugins: [],

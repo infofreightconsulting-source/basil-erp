@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { api, getToken, setToken } from './api.js';
+import { api, getToken, setToken, clearPatientCache } from './api.js';
 import { closeSocket } from './socket.js';
 
 const AuthCtx = createContext(null);
@@ -14,14 +14,15 @@ export function AuthProvider({ children }) {
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
 
-  const login = async (username, password) => {
+  const login = async (username, password, remember = false) => {
     const r = await api('/auth/login', { method: 'POST', body: { username, password } });
-    setToken(r.token);
+    clearPatientCache();
+    setToken(r.token, remember);
     closeSocket();
     await refresh();
     return r.user;
   };
-  const logout = () => { setToken(null); closeSocket(); setMe(null); };
+  const logout = () => { setToken(null); clearPatientCache(); closeSocket(); setMe(null); };
   return <AuthCtx.Provider value={{ me, loading, login, logout, refresh }}>{children}</AuthCtx.Provider>;
 }
 export const useAuth = () => useContext(AuthCtx);

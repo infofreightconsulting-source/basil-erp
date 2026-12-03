@@ -14,18 +14,18 @@ export default function Audit() {
   const [action, setAction] = useState('');
   useEffect(() => { setD(null); api(`/audit${action ? `?action=${action}` : ''}`).then(setD); }, [action]);
   return (
-    <div className="pb-10">
+    <div>
       <PageHead title="Audit trail" sub="Every sign-in, record opened and change made, with who, when and from where. Entries cannot be edited or deleted." />
-      <div className="mx-6">
+      <div className="">
         <div className="flex flex-wrap gap-2">
           {[['', 'Everything'], ['auth', 'Sign-ins'], ['patient', 'Patient records'], ['alert', 'Alerts']].map(([k, l]) => (
-            <button key={k} onClick={() => setAction(k)} className={`rounded-md px-3 py-1.5 text-sm ${action === k ? 'bg-basil-900 text-white' : 'border border-ink-line bg-white text-ink-soft'}`}>{l}</button>
+            <button key={k} onClick={() => setAction(k)} className={`rounded-xl px-3.5 py-2 text-sm font-semibold ${action === k ? 'bg-brand-900 text-white' : 'border border-ink-line bg-white text-ink-soft'}`}>{l}</button>
           ))}
         </div>
-        <section className="panel mt-4 overflow-x-auto">
+        <section className="card mt-4 overflow-x-auto">
           {!d ? <Loading /> : d.entries.length === 0 ? <Empty>No entries yet. Sign-ins and record views will appear here.</Empty> : (
             <table className="w-full min-w-[720px] text-sm">
-              <thead className="text-left text-xs text-ink-faint"><tr className="border-b border-ink-line">
+              <thead className="table-head bg-brand-50"><tr className="border-b border-ink-line">
                 <th className="px-5 py-2 font-medium">When</th><th className="py-2 font-medium">Who</th><th className="py-2 font-medium">What</th><th className="py-2 font-medium">Record</th><th className="py-2 pr-5 font-medium">From</th>
               </tr></thead>
               <tbody className="divide-y divide-ink-line">

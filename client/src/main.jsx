@@ -15,6 +15,7 @@ import Audit from './pages/Audit.jsx';
 import Users from './pages/Users.jsx';
 import Home from './pages/Home.jsx';
 import { TourProvider } from './components/Tour.jsx';
+import { ToastProvider } from './components/Toast.jsx';
 
 function Guard({ module, children }) {
   const { me } = useAuth();
@@ -24,7 +25,7 @@ function Guard({ module, children }) {
 
 function App() {
   const { me, loading } = useAuth();
-  if (loading) return <div className="grid h-full place-items-center text-ink-faint">Opening Basil…</div>;
+  if (loading) return <div className="grid h-full place-items-center text-ink-soft">Opening Basil…</div>;
   if (!me) return (
     <Routes>
       <Route path="*" element={<Login />} />
@@ -56,7 +57,7 @@ function App() {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
-      <AuthProvider><App /></AuthProvider>
+      <AuthProvider><ToastProvider><App /></ToastProvider></AuthProvider>
     </BrowserRouter>
   </React.StrictMode>,
 );
