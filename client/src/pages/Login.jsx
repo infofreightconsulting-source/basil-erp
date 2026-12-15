@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Eye, EyeOff, Loader2, Check, Briefcase, Pill, IndianRupee, Settings2, Stethoscope, Server, HeartPulse, Syringe, Shield, ConciergeBell, UserCog,
-} from 'lucide-react';
+  Eye, EyeOff, Loader2, Check, Briefcase, Pill, IndianRupee, Settings2, Stethoscope, Server, HeartPulse, Syringe, Shield, ConciergeBell, UserCog, Smartphone } from 'lucide-react';
 import { useAuth, homeFor } from '../auth.jsx';
 import { api } from '../api.js';
 
@@ -109,6 +108,13 @@ export default function Login() {
                 </li>
               ))}
             </ul>
+            <a href="/app" className="card mt-4 flex items-center gap-3 px-3.5 py-3 hover:bg-surface-hover">
+              <Smartphone className="h-5 w-5 shrink-0 text-brand-600" strokeWidth={1.8} aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px] font-medium">Patient app — the patient's side</span>
+                <span className="block text-[12px] text-ink-soft">Book a token, wait at home, follow the visit. Demo family phone 9000000001; the code shows on screen.</span>
+              </span>
+            </a>
           </section>
         )}
         <p className="mt-10 text-center text-[11.5px] text-ink-faint">PGSN Soft Tech Private Limited, Hyderabad · Demo data is synthetic</p>

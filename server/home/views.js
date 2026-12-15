@@ -188,7 +188,7 @@ async function doctor(user) {
             JOIN patients p ON p.id=a.patient_id LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id
            WHERE a.status='admitted' AND a.doctor_id=$1 ORDER BY a.admitted_at DESC LIMIT 12`, [sid]),
     many(`SELECT v.token_no, v.status, v.visit_at, p.id, p.name FROM op_visits v JOIN patients p ON p.id=v.patient_id
-           WHERE v.doctor_id=$1 AND v.visit_at >= ${TODAY} ORDER BY v.visit_at`, [sid]),
+           WHERE v.doctor_id=$1 AND v.visit_at >= ${TODAY} AND v.status NOT IN ('booked','cancelled') ORDER BY v.visit_at`, [sid]),
     alertList(user, `a.status IN ('open','acknowledged')`, 5),
     one(`SELECT count(*)::int AS n FROM lab_results l JOIN admissions a ON a.patient_id=l.patient_id AND a.status='admitted'
           WHERE a.doctor_id=$1 AND l.flag IN ('high','low','critical') AND l.resulted_at >= ${TODAY}`, [sid]).catch(() => ({ n: null })),

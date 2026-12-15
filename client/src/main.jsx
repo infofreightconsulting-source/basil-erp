@@ -21,6 +21,10 @@ import Notifications from './pages/Notifications.jsx';
 import Desk from './pages/Desk.jsx';
 import Pharmacy from './pages/Pharmacy.jsx';
 import { PrintDischarge, PrintBill } from './pages/Print.jsx';
+import PatientApp from './patient/PatientApp.jsx';
+import Display from './display/Display.jsx';
+import Clinic from './pages/Clinic.jsx';
+import Journey from './pages/Journey.jsx';
 
 function Guard({ module, children }) {
   const { me } = useAuth();
@@ -60,6 +64,8 @@ function App() {
         <Route path="/patients/:id" element={<Guard module="patients"><PatientDetail /></Guard>} />
         <Route path="/desk" element={<Guard module="desk"><Desk /></Guard>} />
         <Route path="/pharmacy" element={<Guard module="pharmacy"><Pharmacy /></Guard>} />
+        <Route path="/clinic" element={<Guard module="clinic"><Clinic /></Guard>} />
+        <Route path="/journey" element={<Guard module="journey"><Journey /></Guard>} />
         <Route path="/access" element={<Guard module="access"><Access /></Guard>} />
         <Route path="/audit" element={<Guard module="audit"><Audit /></Guard>} />
         <Route path="/notifications" element={<Notifications />} />
@@ -73,10 +79,12 @@ function App() {
   );
 }
 
+// One web address, three faces: the patient app (/app), the waiting-hall display (/display) and the staff ERP.
+const face = window.location.pathname.startsWith('/app') ? 'patient' : window.location.pathname.startsWith('/display') ? 'display' : 'staff';
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
-      <AuthProvider><ToastProvider><App /></ToastProvider></AuthProvider>
+      {face === 'patient' ? <PatientApp /> : face === 'display' ? <Display /> : <AuthProvider><ToastProvider><App /></ToastProvider></AuthProvider>}
     </BrowserRouter>
   </React.StrictMode>,
 );

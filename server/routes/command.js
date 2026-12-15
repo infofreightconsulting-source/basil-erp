@@ -9,7 +9,7 @@ const router = Router();
 export async function liveToday() {
   return one(`
     SELECT
-      (SELECT count(*) FROM op_visits WHERE visit_at >= ${TODAY} AND status <> 'no_show')::int AS op_today,
+      (SELECT count(*) FROM op_visits WHERE visit_at >= ${TODAY} AND status NOT IN ('no_show','booked','cancelled'))::int AS op_today,
       (SELECT count(*) FROM op_visits WHERE status='waiting')::int AS op_waiting,
       (SELECT count(*) FROM op_visits WHERE status='in_consult')::int AS op_in_consult,
       (SELECT COALESCE(round(avg(extract(epoch FROM now()-visit_at)/60)),0) FROM op_visits WHERE status='waiting')::int AS op_wait_min,

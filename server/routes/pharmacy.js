@@ -39,37 +39,48 @@ async function moveStock(client, code, change, reason, reference, userId) {
   return d;
 }
 
-router.post('/orders/:id/dispense', wrap(async (req, res) => {
+// Dispense one prescription: stock moves, the order is marked, and the event goes on the stream.
+// Used by the pharmacy screen, and by the demo autopilot for clinic prescriptions nobody dispensed.
+export async function dispenseOrder(orderId, quantity, uid, req = null) {
   const client = await pool.connect();
   let m; let d;
   try {
     await client.query('BEGIN');
     m = (await client.query(`SELECT m.*, p.name AS patient, dr.name AS drug, dr.price FROM medication_orders m JOIN patients p ON p.id=m.patient_id JOIN drugs dr ON dr.code=m.drug_code
-                              WHERE m.id=$1 FOR UPDATE OF m`, [Number(req.params.id)])).rows[0];
+                              WHERE m.id=$1 FOR UPDATE OF m`, [orderId])).rows[0];
     if (!m) throw Object.assign(new Error('Prescription not found'), { status: 404 });
     if (m.status !== 'pending') throw Object.assign(new Error(m.status === 'stopped' ? 'The doctor has stopped this medicine' : 'Already dispensed'), { status: 409 });
-    const qty = Math.round(Number(req.body?.quantity ?? m.quantity));
+    const qty = Math.round(Number(quantity ?? m.quantity));
     if (!(qty >= 1 && qty <= m.quantity)) throw Object.assign(new Error(`Dispense between 1 and ${m.quantity}`), { status: 400 });
-    d = await moveStock(client, m.drug_code, -qty, 'dispensed', `Rx ${m.id}`, req.user.uid);
+    d = await moveStock(client, m.drug_code, -qty, 'dispensed', `Rx ${m.id}`, uid);
     if (!d) throw Object.assign(new Error('Not enough stock to dispense this quantity'), { status: 409 });
-    await client.query(`UPDATE medication_orders SET status='dispensed', dispensed_by=$2, dispensed_at=now(), dispensed_qty=$3, unit_price=$4 WHERE id=$1`, [m.id, req.user.uid, qty, m.price]);
+    await client.query(`UPDATE medication_orders SET status='dispensed', dispensed_by=$2, dispensed_at=now(), dispensed_qty=$3, unit_price=$4 WHERE id=$1`, [m.id, uid, qty, m.price]);
     await client.query('COMMIT');
     m.qty = qty;
   } catch (e) {
     await client.query('ROLLBACK');
-    if (e.status) return fail(res, e.status, e.message);
     throw e;
   } finally {
     client.release();
   }
-  await audit(req, 'med.dispense', 'medication_order', m.id, { drug: m.drug_code, quantity: m.qty, stockAfter: d.stock, outcome: 'saved' });
+  await audit(req || { user: { username: 'demo-autopilot', role: 'system' } }, 'med.dispense', 'medication_order', m.id, { drug: m.drug_code, quantity: m.qty, stockAfter: d.stock, outcome: 'saved' });
   await emitEvent({ type: 'med.dispensed', module: 'Pharmacy', summary: `${m.drug} ×${m.qty} dispensed for ${m.patient}`, entity: 'medication_order', entityId: m.id, patientId: m.patient_id,
     payload: { orderId: m.id, drug: m.drug_code, quantity: m.qty } });
   if (d.stock <= d.reorder_level && d.stock + m.qty > d.reorder_level) {
     await emitEvent({ type: 'stock.low', module: 'Pharmacy', summary: `${d.name} ${d.strength} is below its reorder level (${d.stock} left)`, entity: 'drug',
       payload: { code: d.code, name: `${d.name} ${d.strength}`, stock: d.stock, reorder: d.reorder_level } });
   }
-  res.json({ ok: true, stock: d.stock });
+  return d;
+}
+
+router.post('/orders/:id/dispense', wrap(async (req, res) => {
+  try {
+    const d = await dispenseOrder(Number(req.params.id), req.body?.quantity, req.user.uid, req);
+    res.json({ ok: true, stock: d.stock });
+  } catch (e) {
+    if (e.status) return fail(res, e.status, e.message);
+    throw e;
+  }
 }));
 
 router.post('/stock/:code/receive', wrap(async (req, res) => {

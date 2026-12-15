@@ -16,6 +16,20 @@ Password for every demo account: **Basil@2026**. The sign-in page also has one-t
 | `security` | Venkatesh Babu, Security Supervisor | Security alerts, access |
 | `reception` | Divya Kumari, Front Office | Patients |
 | `admin` | PGSN Admin | Everything. Can reset the demo. |
+| Patient app (`/app`) | Srinivas Reddy and his mother, the demo family | Phone number **9000000001**. No SMS is sent in the demo; the code shows on screen (tap it to fill). |
+
+## Two sides of the story: the patient app and the live journey (about 6 minutes)
+
+This is the demo that shows why Basil exists: comfort for the patient, an ERP that creates it for the staff, and visibility for management.
+
+1. Sign in as **ceo** and open **Patient journey, live**. On the left is the patient's phone (already signed in as the demo family). On the right, every step appears the moment it reaches the hospital: which team got it, how long it took (milliseconds), and anything the AI flagged.
+2. On the phone: **Book → Cardiology → Now (demo session) → Book → Pay and book.** The token appears on the phone and the booking appears on the right, reaching the patient's phone.
+3. Within seconds the phone shows **Time to leave now** (worked out from the queue and his 25-minute travel time). Tap **I'm on my way**, then **I've arrived** and **I've scanned it** (the QR at the entrance). Reception's **Front desk → App bookings** shows him as arrived; nobody types anything.
+4. About 20 seconds later the clinic nurse records his vitals; they appear on his phone. About a minute after that the doctor calls him in: his phone says **It's your turn**, with the room. The waiting-hall screen (button at the top right) shows his token.
+5. About two minutes later the consultation finishes. Prescription and blood test go to the pharmacy and the lab at the same moment as to his phone. A minute later: **Medicines are packed**, then **Samples collected**, then **Report ready**. He never waits in a hall.
+6. On the phone, tap **Priya Reddy is in hospital**: the family sees where she is, the doctor, the latest check, the bill so far and how close discharge is.
+
+To play the doctor yourself, sign in as **doctor** in another window and open **My clinic**: call in the next token and finish the consultation (open the record to prescribe or order tests). The simulated doctor steps in only if nobody does.
 
 ## The easiest way to demo: the guided tour
 

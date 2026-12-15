@@ -13,7 +13,7 @@ import { seedIfEmpty, resetAndSeed } from './seed/run.js';
 import { startMonitor, startupScan, eventsToday } from './ai/monitor.js';
 import { startSimulator, stopSimulator } from './simulator.js';
 import { startDayRollover } from './stats.js';
-import { ensureDemoUsers } from './seed/demoUsers.js';
+import { ensureDemoUsers, ensureDemoPatient } from './seed/demoUsers.js';
 import commandRoutes from './routes/command.js';
 import briefingRoutes from './routes/briefing.js';
 import alertRoutes from './routes/alerts.js';
@@ -25,6 +25,9 @@ import careRoutes from './routes/care.js';
 import pharmacyRoutes from './routes/pharmacy.js';
 import printRoutes from './routes/print.js';
 import assistantRoutes from './routes/assistant.js';
+import patientAppRoutes from './routes/patientApp.js';
+import { clinic as clinicRoutes, appointments as appointmentRoutes, display as displayRoutes, journey as journeyRoutes } from './routes/clinic.js';
+import { startPatientFlow, startPatientScheduler } from './patient/flow.js';
 import { startAnalyser } from './lab/analyser.js';
 import { startNotifier, pauseNotifier, resumeNotifier } from './notify/worker.js';
 import { emitEvent } from './events.js';
@@ -54,6 +57,9 @@ app.use('/api', (req, res, next) => (ready && !resetting) || req.path === '/meta
 app.post('/api/auth/login', wrap(login));
 // Public: whether this is the demo environment (demo sign-in cards are shown only there).
 app.get('/api/meta', (req, res) => res.json({ demo: config.demo }));
+// The patient app and the waiting-hall display have their own access rules (OTP sessions; token numbers only).
+app.use('/api/p', patientAppRoutes);
+app.use('/api/display', displayRoutes);
 app.use('/api', requireAuth);
 app.get('/api/me', wrap(async (req, res) => {
   const u = await one(`SELECT u.username, u.display_name AS name, u.title, u.role_code AS role, r.modules, r.name AS role_name
@@ -68,6 +74,9 @@ app.use('/api/care', careRoutes);
 app.use('/api/pharmacy', pharmacyRoutes);
 app.use('/api/print', printRoutes);
 app.use('/api/assistant', assistantRoutes);
+app.use('/api/clinic', clinicRoutes);
+app.use('/api/appointments', appointmentRoutes);
+app.use('/api/journey', journeyRoutes);
 app.use('/api/command', commandRoutes);
 app.use('/api/briefing', briefingRoutes);
 app.use('/api/alerts', alertRoutes);
@@ -84,6 +93,8 @@ app.use('/api/admin', adminRouter({
     broadcast('system', { resetting: true });
     try {
       await resetAndSeed();
+      await ensureDemoUsers();
+      await ensureDemoPatient();
       await emitEvent({ type: 'system.reset', module: 'System', summary: `${by?.name || 'An administrator'} reset the demo hospital at ${istDateTime()}. Every record was rebuilt from the synthetic data generator.` });
       await startupScan();
     } finally {
@@ -116,7 +127,7 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
 (async () => {
   await migrate();
   const seeded = config.demo ? await seedIfEmpty() : false;
-  if (config.demo) await ensureDemoUsers();
+  if (config.demo) { await ensureDemoUsers(); await ensureDemoPatient(); }
   if (seeded) console.log('[basil] synthetic hospital created');
   else if (config.demo && process.env.AUTO_REFRESH_STALE !== 'off') {
     // The demo is built around "today". If the server slept past midnight (free hosting), rebuild it for the new day.
@@ -124,12 +135,16 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
     if (!meta || istDateStr(new Date(meta.value)) !== istDateStr()) {
       console.log('[basil] demo data is from an earlier day — rebuilding for today');
       await resetAndSeed();
+      await ensureDemoUsers();
+      await ensureDemoPatient();
       await emitEvent({ type: 'system.refreshed', module: 'System', summary: `The demo hospital was rebuilt for ${istDateTime()} because the server had been asleep since an earlier day.` });
     }
   }
   startMonitor();
   await startupScan();
   startNotifier();
+  startPatientFlow();
+  startPatientScheduler();
   startDayRollover();
   if (config.demo) startAnalyser();
   ready = true;

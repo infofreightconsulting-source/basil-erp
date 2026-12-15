@@ -367,6 +367,48 @@ function Billing({ focus }) {
   );
 }
 
+// Patients who booked on the Basil app for today. Most check themselves in by scanning the QR at the entrance;
+// the desk checks in anyone who cannot.
+function AppBookings() {
+  const toast = useToast();
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(null);
+  const load = () => api('/appointments').then((r) => { setD(r); setErr(''); }).catch((e) => setErr(e.message));
+  useAutoRefresh(load, 8000, ['event']);
+  const checkin = async (r) => {
+    setBusy(r.id);
+    try { await api(`/appointments/${r.id}/checkin`, { method: 'POST' }); toast(`${r.name} checked in. Token ${r.token_no} is now in ${r.doctor}'s queue.`); load(); } catch (e) { toast(e.message, 'error'); } finally { setBusy(null); }
+  };
+  if (err && !d) return <ErrorState message={err} onRetry={load} />;
+  if (!d) return <Loading rows={4} />;
+  const TONE = { Booked: 'text-ink-soft', 'On the way': 'text-brand-600', Arrived: 'text-sev-ok', 'With the doctor': 'text-ink', Done: 'text-ink-faint' };
+  return (
+    <section className="card overflow-hidden">
+      <div className="grid grid-cols-2 gap-3 border-b border-ink-line px-5 py-4 sm:grid-cols-5">
+        {[['Booked', d.counts.booked - d.counts.onTheWay], ['On the way', d.counts.onTheWay], ['Arrived', d.counts.waiting], ['With the doctor', d.counts.inConsult], ['Done', d.counts.done]].map(([k, v]) => (
+          <div key={k}><p className="text-[12px] text-ink-soft">{k}</p><p className="num text-[22px] font-semibold">{fmtNum(v)}</p></div>
+        ))}
+      </div>
+      {!d.rows.length ? <Empty>No app bookings for today yet.</Empty> : (
+        <ul className="divide-y divide-ink-line">
+          {d.rows.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-4 px-5 py-3">
+              <span className="w-10 text-center text-[18px] font-semibold num">{r.token_no}</span>
+              <div className="min-w-0 flex-1">
+                <Link className="text-[14px] font-medium text-ink hover:underline" to={`/patients/${r.patient_id}`} state={{ from: '/desk?tab=app' }}>{r.name}</Link>
+                <p className="text-[12.5px] text-ink-soft">{r.uhid} · {r.doctor}, {r.department}</p>
+              </div>
+              <span className={`text-[13px] font-medium ${TONE[r.stage]}`}>{r.stage}</span>
+              {r.status === 'booked' && <button className="btn btn-line" disabled={busy === r.id} onClick={() => checkin(r)}>Check in</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function Desk() {
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') || 'register';
@@ -378,10 +420,11 @@ export default function Desk() {
     <div className="space-y-5">
       <PageHead title="Front desk" sub="Register patients, admit them, raise the final bill and complete discharges. Each step is recorded in the audit trail." />
       <div className="seg" role="tablist" aria-label="Front desk">
-        {[['register', 'Register'], ['admit', 'Admit'], ['billing', 'Billing and discharge']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{l}</button>)}
+        {[['register', 'Register'], ['app', 'App bookings'], ['admit', 'Admit'], ['billing', 'Billing and discharge']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{l}</button>)}
       </div>
       {err ? <ErrorState message={err} onRetry={load} /> : !o ? <Loading rows={4} /> : (
         <>
+          {tab === 'app' && <AppBookings />}
           {tab === 'register' && <Register opts={o} onAdmit={(p) => { setAdmitFor(p); go('admit'); }} />}
           {tab === 'admit' && <Admit opts={o} initial={admitFor} onDone={() => setAdmitFor(null)} />}
           {tab === 'billing' && <Billing focus={params.get('admission')} />}

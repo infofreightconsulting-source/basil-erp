@@ -489,7 +489,7 @@ async function metric(user, q) {
   }
   if (want(/\b(outpatients?|\bop\b|\bopd\b|clinic|consultations?)\b/)) {
     if (q.dept && isToday) {
-      const r = await one(`SELECT count(*) FILTER (WHERE status <> 'no_show')::int AS n, count(*) FILTER (WHERE status='waiting')::int AS w FROM op_visits WHERE department_id=$1 AND visit_at >= ${TODAY}`, [q.dept.id]);
+      const r = await one(`SELECT count(*) FILTER (WHERE status NOT IN ('no_show','booked','cancelled'))::int AS n, count(*) FILTER (WHERE status='waiting')::int AS w FROM op_visits WHERE department_id=$1 AND visit_at >= ${TODAY}`, [q.dept.id]);
       lines.push({ label: `${q.dept.name} outpatients today`, value: `${num(r.n)} (${num(r.w)} waiting)` });
     } else add(`Outpatient visits ${p.label}`, 'op');
     picked = true;

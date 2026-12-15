@@ -12,6 +12,11 @@ Product: AI-first hospital ERP for large hospitals, by PGSN Soft Tech Private Li
 - **Time is IST.** Use server/lib/time.js; never assume the server's zone.
 - **Each hospital is isolated**: one database per hospital, no pooling.
 
+## The patient app
+- `/app` is the patient's side (separate patient login by phone + OTP, `server/routes/patientApp.js`, tokens signed with `config.patientSecret` so they cannot open staff APIs). `/display` is the waiting-hall screen (token numbers only, no names).
+- Patients get messages only from events: `server/patient/flow.js` maps each event to a patient message (`sendToPatient`). Add a new patient message there, never from a route.
+- The demo autopilot (vitals, call, finish, pharmacy packing) runs only in DEMO_MODE; real staff actions always come first.
+
 ## Conventions
 - Node 22, Express, PostgreSQL (pg), Socket.IO; React 18 + Vite + Tailwind 3 + Recharts.
 - Schema changes: add a new numbered file in server/migrations (never edit an applied one).

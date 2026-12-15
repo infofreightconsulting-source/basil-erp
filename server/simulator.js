@@ -232,13 +232,13 @@ async function doorEvent() {
 // ---------- Progression of things already in motion ----------
 async function progress() {
   const called = await many(`UPDATE op_visits SET status='in_consult' WHERE id IN (
-      SELECT id FROM op_visits WHERE status='waiting' AND visit_at < now() - interval '22 minutes' LIMIT 6) RETURNING id, department_id`);
+      SELECT id FROM op_visits WHERE status='waiting' AND source <> 'app' AND visit_at < now() - interval '22 minutes' LIMIT 6) RETURNING id, department_id`);
   if (called.length) {
     await emitEvent({ type: 'op.called', module: 'OP', summary: `${called.length} outpatient${called.length === 1 ? '' : 's'} called in for consultation`,
       payload: { visitIds: called.map((v) => v.id), departments: [...new Set(called.map((v) => v.department_id))] } });
   }
   const done = await many(`UPDATE op_visits SET status='done' WHERE id IN (
-      SELECT id FROM op_visits WHERE status='in_consult' AND visit_at < now() - interval '40 minutes' LIMIT 6)
+      SELECT id FROM op_visits WHERE status='in_consult' AND source <> 'app' AND visit_at < now() - interval '40 minutes' LIMIT 6)
       RETURNING id, patient_id, department_id, fee, source`);
   for (const v of done) {
     if (v.source === 'desk') {

@@ -14,7 +14,7 @@ const TODAY_IST = `(now() AT TIME ZONE 'Asia/Kolkata')::date`;
 export async function departmentsToday() {
   return many(
     `SELECT d.id, d.name,
-            count(v.id) FILTER (WHERE v.status <> 'no_show')::int AS total,
+            count(v.id) FILTER (WHERE v.status NOT IN ('no_show','booked','cancelled'))::int AS total,
             count(v.id) FILTER (WHERE v.status = 'waiting')::int AS waiting,
             count(v.id) FILTER (WHERE v.status = 'in_consult')::int AS in_consult,
             count(v.id) FILTER (WHERE v.status = 'done')::int AS done
@@ -28,7 +28,7 @@ export async function departmentsToday() {
 export async function todayTotals() {
   return one(
     `SELECT ${TODAY_IST}::text AS day, to_char(${TODAY_IST}, 'DD Mon') AS label,
-            (SELECT count(*) FROM op_visits WHERE visit_at >= ${DAY_START(TODAY_IST)} AND status <> 'no_show')::int AS op_visits,
+            (SELECT count(*) FROM op_visits WHERE visit_at >= ${DAY_START(TODAY_IST)} AND status NOT IN ('no_show','booked','cancelled'))::int AS op_visits,
             (SELECT COALESCE(sum(amount),0) FROM bills WHERE created_at >= ${DAY_START(TODAY_IST)})::bigint AS revenue`,
   );
 }
@@ -73,7 +73,7 @@ export async function closeFinishedDays() {
       `INSERT INTO daily_stats (day, op_visits, er_visits, admissions, discharges, surgeries, occupancy_pct, revenue, collections,
                                claims_submitted, claims_rejected, avg_op_wait_min, ot_delays, source)
        SELECT $1::date,
-         (SELECT count(*) FROM op_visits WHERE visit_at >= ${s} AND visit_at < ${e} AND status <> 'no_show'),
+         (SELECT count(*) FROM op_visits WHERE visit_at >= ${s} AND visit_at < ${e} AND status NOT IN ('no_show','booked','cancelled')),
          (SELECT count(*) FROM er_visits WHERE arrived_at >= ${s} AND arrived_at < ${e}),
          (SELECT count(*) FROM admissions WHERE admitted_at >= ${s} AND admitted_at < ${e}),
          (SELECT count(*) FROM admissions WHERE discharged_at >= ${s} AND discharged_at < ${e}),
@@ -90,7 +90,7 @@ export async function closeFinishedDays() {
     await q(
       `INSERT INTO dept_daily (day, department_id, op_visits, revenue)
        SELECT $1::date, d.id,
-              (SELECT count(*) FROM op_visits v WHERE v.department_id=d.id AND v.visit_at >= ${s} AND v.visit_at < ${e} AND v.status <> 'no_show'),
+              (SELECT count(*) FROM op_visits v WHERE v.department_id=d.id AND v.visit_at >= ${s} AND v.visit_at < ${e} AND v.status NOT IN ('no_show','booked','cancelled')),
               (SELECT COALESCE(sum(amount),0) FROM bills b WHERE b.department_id=d.id AND b.created_at >= ${s} AND b.created_at < ${e})
          FROM departments d
        ON CONFLICT DO NOTHING`, [day],
