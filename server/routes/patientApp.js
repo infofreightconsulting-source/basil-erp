@@ -348,15 +348,23 @@ router.post('/visits/:id/feedback', step('feedback'));
 router.get('/records/:patientId', wrap(async (req, res) => {
   const pid = Number(req.params.patientId);
   if (!(await isMember(req.patient.aid, pid))) return fail(res, 404, 'Not found');
-  const [visits, results, meds, bills] = await Promise.all([
+  const [visits, results, meds, bills, scans] = await Promise.all([
     many(`SELECT v.id, v.visit_at, v.status, v.source, s.name AS doctor, d.name AS department FROM op_visits v JOIN staff s ON s.id=v.doctor_id JOIN departments d ON d.id=v.department_id
            WHERE v.patient_id=$1 AND v.status IN ('done','waiting','in_consult','booked') ORDER BY v.visit_at DESC LIMIT 20`, [pid]),
     many(`SELECT id, test_name, value, unit, ref_low, ref_high, flag, resulted_at FROM lab_results WHERE patient_id=$1 ORDER BY resulted_at DESC LIMIT 40`, [pid]),
     many(`SELECT m.id, d.name, d.strength, m.dose, m.frequency, m.days, m.status, m.ordered_at FROM medication_orders m JOIN drugs d ON d.code=m.drug_code WHERE m.patient_id=$1 ORDER BY m.ordered_at DESC LIMIT 30`, [pid]),
     many(`SELECT b.id, b.bill_no, b.category, b.amount, b.paid, b.status, b.created_at, d.name AS department FROM bills b LEFT JOIN departments d ON d.id=b.department_id WHERE b.patient_id=$1 ORDER BY b.created_at DESC LIMIT 20`, [pid]),
+    many(`SELECT o.id, c.name, o.status, o.ordered_at, o.reported_at, o.impression, o.findings, o.critical, o.room FROM imaging_orders o JOIN imaging_catalogue c ON c.code=o.code
+           WHERE o.patient_id=$1 AND o.status <> 'cancelled' ORDER BY o.ordered_at DESC LIMIT 20`, [pid]),
   ]);
+  const { criticalWordIn } = await import('../modules/radiology.js');
   await audit(actor(req), 'patient.view', 'patient', pid, { via: 'patient app' });
-  res.json({ visits, results: results.map((r) => ({ ...r, value: Number(r.value), ref_low: Number(r.ref_low), ref_high: Number(r.ref_high) })), meds, bills });
+  // A critical scan report reaches the family through the doctor, not as text on a phone.
+  const scanRows = scans.map((o) => {
+    const held = o.status === 'reported' && (o.critical || criticalWordIn(`${o.impression} ${o.findings}`));
+    return { id: o.id, name: o.name, status: o.status, at: o.reported_at || o.ordered_at, room: o.room, impression: o.status === 'reported' && !held ? o.impression : null, withDoctor: !!held };
+  });
+  res.json({ visits, results: results.map((r) => ({ ...r, value: Number(r.value), ref_low: Number(r.ref_low), ref_high: Number(r.ref_high) })), meds, bills, scans: scanRows });
 }));
 
 // ---------- a family member in hospital ----------

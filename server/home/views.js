@@ -376,11 +376,83 @@ async function pharmacist() {
   ];
 }
 
-const VIEWS = { ceo, cfo, coo, md, doctor, nurse, cio, security, reception, admin, pharmacist };
+async function radiologist() {
+  const [w, urgent, today] = await Promise.all([
+    one(`SELECT count(*) FILTER (WHERE status='done')::int AS to_report, count(*) FILTER (WHERE status='ordered')::int AS to_scan FROM imaging_orders WHERE status IN ('ordered','done')`),
+    many(`SELECT o.id, c.name, o.status, o.ordered_at, p.name AS patient, w.name AS ward, b.code AS bed FROM imaging_orders o JOIN imaging_catalogue c ON c.code=o.code JOIN patients p ON p.id=o.patient_id
+            LEFT JOIN admissions a ON a.id=o.admission_id LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id
+           WHERE o.status IN ('ordered','done') ORDER BY (o.priority='urgent') DESC, o.ordered_at LIMIT 8`),
+    one(`SELECT count(*) FILTER (WHERE status='reported')::int AS reported, count(*) FILTER (WHERE critical)::int AS critical FROM imaging_orders WHERE ordered_at >= ${TODAY}`),
+  ]);
+  return [
+    { type: 'kpis', items: [
+      { label: 'Waiting for your report', value: w.to_report, format: 'num', tone: w.to_report > 8 ? 'warn' : '' },
+      { label: 'Waiting to be scanned', value: w.to_scan, format: 'num' },
+      { label: 'Reported today', value: today.reported, format: 'num' },
+      { label: 'Critical findings today', value: today.critical, format: 'num', tone: today.critical ? 'bad' : '' },
+    ] },
+    { type: 'actions', items: [{ to: '/radiology', label: 'Open the reporting list', primary: true }, { to: '/radiology?tab=scan', label: 'Scans waiting' }] },
+    { type: 'list', title: 'Next in the queue', items: urgent.map((o) => ({ title: o.name, sub: `${o.patient}${o.ward ? ` · ${o.ward}, bed ${o.bed}` : ' · outpatient'}`, meta: o.status === 'done' ? 'To report' : 'To scan', at: o.ordered_at, link: '/radiology' })), empty: 'Nothing waiting.' },
+  ];
+}
+
+async function storesView() {
+  const [risk, waiting, orders] = await Promise.all([
+    many(`SELECT name, stock, unit FROM store_items WHERE stock <= reorder_level ORDER BY stock::float / GREATEST(reorder_level,1) LIMIT 8`),
+    one(`SELECT count(*)::int AS n FROM indents WHERE status='requested'`),
+    one(`SELECT count(*)::int AS n, COALESCE(sum(total),0)::bigint AS v FROM purchase_orders WHERE status='sent'`),
+  ]);
+  return [
+    { type: 'kpis', items: [
+      { label: 'Ward requests waiting', value: waiting.n, format: 'num', tone: waiting.n > 8 ? 'warn' : '' },
+      { label: 'Below reorder level', value: risk.length, format: 'num', tone: risk.length ? 'bad' : '' },
+      { label: 'Orders on the way', value: orders.n, format: 'num', note: `Worth ₹${Number(orders.v).toLocaleString('en-IN')}` },
+    ] },
+    { type: 'actions', items: [{ to: '/stores', label: 'Issue ward requests', primary: true }, { to: '/stores?tab=stock', label: 'Stock and suggested orders' }] },
+    { type: 'list', title: 'Running low', items: risk.map((x) => ({ title: x.name, sub: `${x.stock} ${x.unit}s left`, severity: 'high', link: '/stores?tab=stock' })), empty: 'Everything is above its reorder level.' },
+  ];
+}
+
+async function hrView() {
+  const [t, pend] = await Promise.all([
+    one(`SELECT count(*) FILTER (WHERE status IN ('present','late'))::int AS present, count(*) FILTER (WHERE status='absent')::int AS absent, count(*) FILTER (WHERE status='leave')::int AS on_leave FROM attendance WHERE day=${T}`),
+    many(`SELECT l.id, s.name, l.days, l.from_day, l.kind FROM leave_requests l JOIN staff s ON s.id=l.staff_id WHERE l.status='pending' ORDER BY l.from_day LIMIT 8`),
+  ]);
+  return [
+    { type: 'kpis', items: [
+      { label: 'On duty today', value: t.present, format: 'num' },
+      { label: 'Absent', value: t.absent, format: 'num', tone: t.absent ? 'warn' : '' },
+      { label: 'On leave', value: t.on_leave, format: 'num' },
+      { label: 'Leave requests waiting', value: pend.length, format: 'num' },
+    ] },
+    { type: 'actions', items: [{ to: '/people', label: 'Nurses on duty by ward', primary: true }, { to: '/people?tab=leave', label: 'Leave requests' }] },
+    { type: 'list', title: 'Leave to decide', items: pend.map((l) => ({ title: l.name, sub: `${l.kind} leave, ${l.days} ${l.days === 1 ? 'day' : 'days'}`, link: '/people?tab=leave' })), empty: 'No leave requests waiting.' },
+  ];
+}
+
+async function accountsView() {
+  const [due, dues] = await Promise.all([
+    one(`SELECT COALESCE(sum(amount-paid),0)::bigint AS total, COALESCE(sum(amount-paid) FILTER (WHERE due_on < ${T}),0)::bigint AS overdue FROM grns WHERE paid < amount`),
+    many(`SELECT g.grn_no, g.amount - g.paid AS due, to_char(g.due_on, 'DD Mon') AS due_s, g.due_on < ${T} AS late, v.name FROM grns g JOIN vendors v ON v.id=g.vendor_id WHERE g.paid < g.amount ORDER BY g.due_on LIMIT 8`),
+  ]);
+  const ins = await one(`SELECT COALESCE(sum(amount-paid),0)::bigint AS v FROM bills WHERE payer <> 'cash' AND paid < amount`);
+  return [
+    { type: 'kpis', items: [
+      { label: 'Owed to vendors', value: Number(due.total), format: 'money' },
+      { label: 'Overdue to vendors', value: Number(due.overdue), format: 'money', tone: Number(due.overdue) ? 'bad' : '' },
+      { label: 'Owed by insurers', value: Number(ins.v), format: 'money' },
+    ] },
+    { type: 'actions', items: [{ to: '/accounts?tab=payables', label: 'Vendor bills to pay', primary: true }, { to: '/accounts', label: 'Overview' }, { to: '/accounts?tab=ledger', label: 'Ledger' }] },
+    { type: 'list', title: 'Vendor bills by due date', items: dues.map((g) => ({ title: g.name, sub: `${g.grn_no} · ₹${Number(g.due).toLocaleString('en-IN')}`, meta: g.late ? `Overdue since ${g.due_s}` : `Due ${g.due_s}`, severity: g.late ? 'high' : null, link: '/accounts?tab=payables' })), empty: 'Every vendor bill is paid.' },
+  ];
+}
+
+const VIEWS = { ceo, cfo, coo, md, doctor, nurse, cio, security, reception, admin, pharmacist, radiologist, stores: storesView, hr: hrView, accounts: accountsView };
 const TITLES = {
   ceo: 'How the hospital is doing', cfo: 'Money in, money at risk', coo: 'How the hospital is running right now', md: 'Patient safety right now',
   doctor: 'Your patients today', nurse: 'Critical care right now', cio: 'Systems and sign-in security', security: 'Doors and restricted areas today',
   reception: 'Front office today', admin: 'System administration', pharmacist: 'Pharmacy today',
+  radiologist: 'Radiology today', stores: 'Stores today', hr: 'People today', accounts: 'Accounts today',
 };
 
 export async function homeFor(user) {

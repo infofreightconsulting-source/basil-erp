@@ -16,6 +16,10 @@ Password for every demo account: **Basil@2026**. The sign-in page also has one-t
 | `security` | Venkatesh Babu, Security Supervisor | Security alerts, access |
 | `reception` | Divya Kumari, Front Office | Patients |
 | `admin` | PGSN Admin | Everything. Can reset the demo. |
+| `radiology` | Dr. Imran Siddiqui, Consultant Radiologist | Radiology: scans to do and to report, report templates. |
+| `stores` | Ramesh Goud, Stores and Purchase Manager | Stores: ward requests, stock with days left, purchase orders and goods received. |
+| `hr` | Kavitha Reddy, HR Manager | People: nurses on duty against each ward's need, leave requests, staff directory. |
+| `accounts` | Prasad Murthy, Accounts Manager | Accounts: the ledger Basil keeps by itself, vendor bills, trial balance. The CFO sees it too. |
 | Patient app (`/app`) | Srinivas Reddy and his mother, the demo family | Phone number **9000000001**. No SMS is sent in the demo; the code shows on screen (tap it to fill). |
 
 ## Two sides of the story: one patient from booking to monitoring (about 6 minutes)
@@ -29,6 +33,14 @@ The demo that shows why Basil exists: comfort for the patient, an ERP that creat
 5. Click any step on the timeline to show what the patient sees, what Basil does, what the AI adds, and what usually happens elsewhere. The timeline shows the time between steps and "booking to treatment" in minutes.
 
 To play the doctor yourself, sign in as **doctor** in another window: the AI alert lands there, and if you take it first, the story carries on from your decision. Tapping the phone yourself works the same way.
+
+## Radiology, stores, people and accounts (about 5 minutes)
+
+- **Radiology** (`radiology`): open the urgent CT brain at the top of "To report", choose the **Critical** template and sign. The treating doctor gets a critical alert at once; the patient's phone says the report is with the doctor. Try signing an abnormal report without ticking "critical": the AI reads the words and alerts the doctor anyway.
+- **Stores** (`stores`): issue a ward request. On **Stock**, the AI shows which items run out before a delivery can arrive and drafts the orders; send one, then **Receive goods** with the vendor's invoice number. Stock goes up and the bill appears in Accounts by itself. A rate more than 10% above the last price is flagged.
+- **People** (`hr`): **On duty today** shows nurses on duty against what each ward's patients need for the shift running now; short wards are red and the AI says where help can come from. Each leave request shows what approving it would leave the ward with.
+- **Accounts** (`accounts` or `cfo`): every bill, payment, goods receipt, vendor payment and ward issue is already in the ledger. **Vendor bills** shows an overdue bill and a probable duplicate invoice the AI caught. The trial balance always balances.
+- **Doctors** now have **Order scan** on the patient record; the scan and its report appear on the record.
 
 ## The easiest way to demo: the guided tour
 

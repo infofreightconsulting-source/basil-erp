@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom';
-import { FlaskConical, Pill, Receipt, Stethoscope } from 'lucide-react';
+import { FlaskConical, Pill, Receipt, Stethoscope, ScanLine } from 'lucide-react';
 import { papi } from './papi.js';
 import { usePatient } from './PatientApp.jsx';
 import { Top, Section, Loading, Err, money, when, useData } from './ui.jsx';
@@ -37,6 +37,20 @@ export default function Records() {
                 </div>
               ) : <p className="px-1 text-[14px] text-ink-soft">No reports yet.</p>}
             </Section>
+            {data.scans?.length > 0 && (
+              <Section title="Scans">
+                <div className="divide-y divide-ink-line rounded-2xl border border-ink-line bg-white">
+                  {data.scans.map((o) => (
+                    <div key={o.id} className="flex items-start gap-3 px-4 py-3">
+                      <ScanLine className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+                      <span className="min-w-0 flex-1"><span className="block text-[15px] font-medium">{o.name}</span>
+                        <span className="text-[13px] text-ink-soft">{o.status === 'reported' ? (o.withDoctor ? 'The doctor is going through this report with you.' : o.impression) : o.status === 'done' ? 'Scan done. The report comes next.' : `Booked · ${o.room}`}</span>
+                        <span className="block text-[12px] text-ink-faint">{when(o.at)}</span></span>
+                    </div>
+                  ))}
+                </div>
+              </Section>
+            )}
             <Section title="Medicines prescribed">
               {data.meds.length ? (
                 <div className="divide-y divide-ink-line rounded-2xl border border-ink-line bg-white">

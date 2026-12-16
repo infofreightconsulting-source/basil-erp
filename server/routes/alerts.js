@@ -15,6 +15,8 @@ export function visibility(user, params) {
     case 'cio': return `a.category IN ('security','operations')`;
     case 'security': return `a.category='security'`;
     case 'housekeeping': return `a.route_role='housekeeping'`;
+    case 'radiologist': case 'stores': case 'hr': return `a.route_role='${user.role}'`;
+    case 'accounts': return `(a.route_role='accounts' OR a.category='revenue')`;
     case 'nurse': return `a.category='clinical'`;
     case 'doctor': params.push(user.staffId); return `(a.category='clinical' AND a.route_staff_id=$${params.length})`;
     default: return 'FALSE';

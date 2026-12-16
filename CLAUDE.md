@@ -18,6 +18,10 @@ Product: AI-first hospital ERP for large hospitals, by PGSN Soft Tech Private Li
 - The demo autopilot (vitals, call, finish, pharmacy packing) runs only in DEMO_MODE; real staff actions always come first.
 - `server/patient/story.js` plays the 8-step story (book → monitoring) for the demo family from the journey screen. Every step it takes is a normal event; it only fills in what no person did.
 
+## Radiology, stores, people, accounts
+- `server/modules/` holds these four modules (routes + logic), their AI rules and demo activity (`live.js`) and their seed (`seed.js`, demo only).
+- Accounts post themselves from records (`postPending` in accounts.js): never write a journal by hand from a route; add a posting rule there.
+
 ## Conventions
 - Node 22, Express, PostgreSQL (pg), Socket.IO; React 18 + Vite + Tailwind 3 + Recharts.
 - Schema changes: add a new numbered file in server/migrations (never edit an applied one).

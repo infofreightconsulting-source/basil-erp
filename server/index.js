@@ -29,6 +29,12 @@ import patientAppRoutes from './routes/patientApp.js';
 import { clinic as clinicRoutes, appointments as appointmentRoutes, display as displayRoutes, journey as journeyRoutes } from './routes/clinic.js';
 import { startPatientFlow, startPatientScheduler } from './patient/flow.js';
 import { startStoryPlayer } from './patient/story.js';
+import radiologyRoutes from './modules/radiology.js';
+import storesRoutes from './modules/stores.js';
+import hrRoutes from './modules/hr.js';
+import accountsRoutes from './modules/accounts.js';
+import { ensureModuleData } from './modules/seed.js';
+import { startModules, pauseModules, resumeModules } from './modules/live.js';
 import { startAnalyser } from './lab/analyser.js';
 import { startNotifier, pauseNotifier, resumeNotifier } from './notify/worker.js';
 import { emitEvent } from './events.js';
@@ -78,6 +84,10 @@ app.use('/api/assistant', assistantRoutes);
 app.use('/api/clinic', clinicRoutes);
 app.use('/api/appointments', appointmentRoutes);
 app.use('/api/journey', journeyRoutes);
+app.use('/api/radiology', radiologyRoutes);
+app.use('/api/stores', storesRoutes);
+app.use('/api/hr', hrRoutes);
+app.use('/api/accounts', accountsRoutes);
 app.use('/api/command', commandRoutes);
 app.use('/api/briefing', briefingRoutes);
 app.use('/api/alerts', alertRoutes);
@@ -89,17 +99,19 @@ app.use('/api/admin', adminRouter({
   onReset: async (by) => {
     if (!config.demo) throw Object.assign(new Error('Demo reset is switched off outside the demo environment'), { status: 403 });
     resetting = true;
+    pauseModules();
     stopSimulator();
     pauseNotifier();
     broadcast('system', { resetting: true });
     try {
       await resetAndSeed();
       await ensureDemoUsers();
-      await ensureDemoPatient();
+      await ensureDemoPatient(); await ensureModuleData();
       await emitEvent({ type: 'system.reset', module: 'System', summary: `${by?.name || 'An administrator'} reset the demo hospital at ${istDateTime()}. Every record was rebuilt from the synthetic data generator.` });
       await startupScan();
     } finally {
       resumeNotifier();
+      resumeModules();
       resetting = false;
       if (config.simulatorEnabled) startSimulator(config.simulatorTickMs);
       broadcast('system', { resetting: false });
@@ -128,7 +140,7 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
 (async () => {
   await migrate();
   const seeded = config.demo ? await seedIfEmpty() : false;
-  if (config.demo) { await ensureDemoUsers(); await ensureDemoPatient(); }
+  if (config.demo) { await ensureDemoUsers(); await ensureDemoPatient(); await ensureModuleData(); }
   if (seeded) console.log('[basil] synthetic hospital created');
   else if (config.demo && process.env.AUTO_REFRESH_STALE !== 'off') {
     // The demo is built around "today". If the server slept past midnight (free hosting), rebuild it for the new day.
@@ -137,7 +149,7 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
       console.log('[basil] demo data is from an earlier day — rebuilding for today');
       await resetAndSeed();
       await ensureDemoUsers();
-      await ensureDemoPatient();
+      await ensureDemoPatient(); await ensureModuleData();
       await emitEvent({ type: 'system.refreshed', module: 'System', summary: `The demo hospital was rebuilt for ${istDateTime()} because the server had been asleep since an earlier day.` });
     }
   }
@@ -147,6 +159,7 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
   startPatientFlow();
   startPatientScheduler();
   startStoryPlayer();
+  startModules();
   startDayRollover();
   if (config.demo) startAnalyser();
   ready = true;

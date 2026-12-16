@@ -117,6 +117,7 @@ const LANE = (t) => (t.startsWith('op.booked') || t.startsWith('op.cancel') || t
   : t === 'op.checkin' || t === 'patient.registered' ? 'Front desk'
     : t === 'op.vitals' || t.startsWith('vitals.') ? 'Nursing'
     : t.startsWith('alert.') ? 'AI monitor'
+    : t.startsWith('rad.') ? 'Radiology'
       : t.startsWith('op.') ? 'Doctor'
         : t.startsWith('med.') || t.startsWith('stock.') ? 'Pharmacy'
           : t.startsWith('lab.') ? 'Laboratory'

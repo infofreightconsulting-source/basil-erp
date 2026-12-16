@@ -18,7 +18,7 @@ async function modulesOf(role) {
 }
 
 // The patient's current stay, with who is treating them.
-async function current(patientId) {
+export async function current(patientId) {
   return one(
     `SELECT a.id, a.doctor_id, a.status, a.discharge_ordered_at, a.final_bill_id, a.source, p.id AS patient_id, p.name, b.code AS bed, w.building_id
        FROM patients p LEFT JOIN admissions a ON a.patient_id=p.id AND a.status='admitted'
@@ -26,7 +26,7 @@ async function current(patientId) {
   );
 }
 // A doctor may order for patients admitted under them, or seen in their clinic today.
-async function treats(user, c) {
+export async function treats(user, c) {
   if (c.id && c.doctor_id === user.staffId) return true;
   return !!(await one(
     `SELECT 1 FROM op_visits WHERE patient_id=$1 AND doctor_id=$2 AND visit_at > date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`,

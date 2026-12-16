@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, FlaskConical, HeartPulse, NotebookPen, LogOut as LeaveIcon, BedDouble, Receipt, Loader2, Pill, Printer, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, ScanLine, FlaskConical, HeartPulse, NotebookPen, LogOut as LeaveIcon, BedDouble, Receipt, Loader2, Pill, Printer, AlertTriangle } from 'lucide-react';
 import { api, getPatientReport } from '../api.js';
 import { useLive } from '../components/live.js';
 import { useToast } from '../components/Toast.jsx';
@@ -11,6 +11,43 @@ import { dateTime, ago, SEV } from '../util.js';
 const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const ORDER_STATUS = { ordered: ['Ordered', 'text-ink-soft'], collected: ['Sample collected', 'text-brand-700'], resulted: ['Resulted', 'text-ink'], cancelled: ['Cancelled', 'text-ink-faint'] };
 const FLAG = { critical: 'text-sev-critical font-semibold', high: 'text-sev-high font-medium', low: 'text-sev-high font-medium', normal: 'text-ink' };
+
+function OrderScan({ patientId, onClose, onSaved }) {
+  const toast = useToast();
+  const [cat, setCat] = useState(null);
+  const [code, setCode] = useState('');
+  const [priority, setPriority] = useState('routine');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api('/radiology/catalogue').then(setCat).catch((e) => toast(e.message, 'error')); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (cat || []).find((c) => c.code === code);
+  const save = async () => {
+    setBusy(true);
+    try { const r = await api(`/radiology/patients/${patientId}/orders`, { method: 'POST', body: { code, priority, note } }); toast(`${pick.name} sent to radiology (${r.room})`); onSaved(); onClose(); }
+    catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  const groups = [...new Set((cat || []).map((c) => c.modality))];
+  return (
+    <Modal title="Order a scan" onClose={onClose} footer={<>
+      <span className="mr-auto text-[12.5px] text-ink-soft">{pick ? `${money(pick.price)} added to the bill` : 'Choose a scan'}</span>
+      <button className="btn btn-line" onClick={onClose}>Cancel</button>
+      <button className="btn btn-primary" disabled={!pick || busy} onClick={save}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Send to radiology</button>
+    </>}>
+      {!cat ? <Loading rows={3} /> : (
+        <>
+          <div className="seg mb-3" role="radiogroup" aria-label="Priority">
+            {[['routine', 'Routine'], ['urgent', 'Urgent']].map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={priority === k} aria-pressed={priority === k} onClick={() => setPriority(k)}>{l}</button>)}
+          </div>
+          <Field label="Scan"><select className="input h-9" value={code} onChange={(e) => setCode(e.target.value)}>
+            <option value="">Choose…</option>
+            {groups.map((g) => <optgroup key={g} label={g}>{cat.filter((c) => c.modality === g).map((c) => <option key={c.code} value={c.code}>{c.name} — {money(c.price)}</option>)}</optgroup>)}
+          </select></Field>
+          <Field label="Clinical note for the radiologist" className="mt-3"><textarea className="input min-h-[64px] py-2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you are looking for" /></Field>
+        </>
+      )}
+    </Modal>
+  );
+}
 
 function OrderTests({ patientId, onClose, onSaved }) {
   const toast = useToast();
@@ -223,7 +260,7 @@ export default function PatientDetail() {
   useEffect(() => { load(false); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Results, alerts and vitals for this patient appear without a refresh.
   useLive('event', (e) => {
-    if (!d || !['lab.collected', 'lab.result', 'vitals.recorded', 'alert.raised', 'ip.discharge', 'bill.finalised', 'med.dispensed', 'med.prescribed'].includes(e.type)) return;
+    if (!d || !['lab.collected', 'lab.result', 'vitals.recorded', 'alert.raised', 'ip.discharge', 'bill.finalised', 'med.dispensed', 'med.prescribed', 'rad.ordered', 'rad.performed', 'rad.reported'].includes(e.type)) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => load(true), 800);
   });
@@ -256,6 +293,7 @@ export default function PatientDetail() {
       {(can.order || can.vitals || can.note || can.planDischarge || can.billing || can.admit || summary) && (
         <div className="flex flex-wrap gap-2" aria-label="Actions">
           {can.order && <button className="btn btn-primary" onClick={() => setDialog('order')}><FlaskConical className="h-4 w-4" aria-hidden />Order tests</button>}
+          {can.order && <button className="btn btn-primary" onClick={() => setDialog('scan')}><ScanLine className="h-4 w-4" aria-hidden />Order scan</button>}
           {can.prescribe && <button className="btn btn-primary" onClick={() => setDialog('rx')}><Pill className="h-4 w-4" aria-hidden />Prescribe</button>}
           {can.vitals && <button className="btn btn-line" onClick={() => setDialog('vitals')}><HeartPulse className="h-4 w-4" aria-hidden />Record vitals</button>}
           {can.note && <button className="btn btn-line" onClick={() => setDialog('note')}><NotebookPen className="h-4 w-4" aria-hidden />Add note</button>}
@@ -282,6 +320,22 @@ export default function PatientDetail() {
                   <span className={m.status === 'dispensed' ? 'text-sev-ok' : m.status === 'pending' ? 'text-brand-700' : ''}>{m.status === 'pending' ? 'Waiting for pharmacy' : m.status === 'dispensed' ? `Dispensed ×${m.dispensed_qty}` : 'Stopped'}</span>
                   {can.prescribe && m.status !== 'stopped' && <button className="btn btn-ghost h-7 px-2 text-[12px]" onClick={() => stopMed(m)}>Stop</button>}
                 </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(d.imaging || []).length > 0 && (
+        <section className="card overflow-hidden">
+          <h2 className="border-b border-ink-line px-4 py-3 h-section sm:px-5">Scans</h2>
+          <ul className="divide-y divide-ink-line">
+            {d.imaging.map((o) => (
+              <li key={o.id} className="px-4 py-2.5 text-[13px] sm:px-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span><span className="font-medium">{o.name}</span>{o.priority === 'urgent' && <span className="ml-1.5 text-[11.5px] text-sev-high">Urgent</span>}{o.critical && <span className="ml-1.5 text-[11.5px] font-semibold text-sev-critical">Critical finding</span>}</span>
+                  <span className="text-[12.5px] text-ink-soft">{o.status === 'reported' ? `Reported by ${o.reported_by} · ${dateTime(o.reported_at)}` : o.status === 'done' ? `Scanned ${ago(o.performed_at)} · waiting for report` : o.status === 'ordered' ? `Ordered ${ago(o.ordered_at)} · ${o.room}` : 'Cancelled'}</span>
+                </div>
+                {o.status === 'reported' && <p className="mt-1"><span className="text-ink-soft">Impression: </span>{o.impression}<span className="block text-[12.5px] text-ink-soft">{o.findings}</span></p>}
               </li>
             ))}
           </ul>
@@ -335,6 +389,7 @@ export default function PatientDetail() {
 
       {dialog === 'rx' && <Prescribe patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog === 'order' && <OrderTests patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}
+      {dialog === 'scan' && <OrderScan patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog === 'vitals' && <RecordVitals patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog === 'note' && <AddNote patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog === 'discharge' && a && <PlanDischarge admission={a} onClose={() => setDialog(null)} onSaved={done} />}

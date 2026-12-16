@@ -79,6 +79,25 @@ export function startPatientFlow() {
         toDisplays('queue', { doctorId: v.doctor_id });
         break;
       }
+      case 'rad.ordered': {
+        const o = await one(`SELECT o.room, o.patient_id, c.name FROM imaging_orders o JOIN imaging_catalogue c ON c.code=o.code WHERE o.id=$1`, [ev.payload.orderId]);
+        if (!o) return;
+        const adm = await admissionOf(o.patient_id);
+        await tell(o.patient_id, adm
+          ? { kind: 'lab', title: 'Scan ordered', body: `${o.name}. The ward team will take them to Radiology when it is their turn.`, link: `/app/admission/${adm.id}` }
+          : { kind: 'lab', title: 'Scan booked', body: `${o.name}. Please go to Radiology, ground floor, Main Tower (${o.room}).`, link: '/app/records' });
+        break;
+      }
+      case 'rad.reported': {
+        const o = await one(`SELECT o.patient_id, o.critical, o.impression, o.findings, c.name FROM imaging_orders o JOIN imaging_catalogue c ON c.code=o.code WHERE o.id=$1`, [ev.payload.orderId]);
+        if (!o) return;
+        const { criticalWordIn } = await import('../modules/radiology.js');
+        const held = o.critical || criticalWordIn(`${o.impression} ${o.findings}`);
+        await tell(o.patient_id, held
+          ? { kind: 'report', title: 'Your scan report is with the doctor', body: `${o.name}. The doctor is looking at it now and will speak to you.`, link: '/app/records' }
+          : { kind: 'report', title: 'Scan report ready', body: `${o.name}. The report is in the app and with your doctor.`, link: '/app/records' });
+        break;
+      }
       case 'op.recall': {
         const v = await appVisit(ev.entity_id);
         if (!v) return;

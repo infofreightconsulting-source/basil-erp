@@ -96,10 +96,10 @@ export const OT_ROOMS = [
 
 // Modules a role can open. A module appears in the app only once it is fully built.
 export const ROLES = [
-  ['admin', 'System Administrator', ['home', 'command', 'briefing', 'alerts', 'patients', 'desk', 'pharmacy', 'access', 'audit', 'users', 'journey']],
+  ['admin', 'System Administrator', ['home', 'command', 'briefing', 'alerts', 'patients', 'desk', 'pharmacy', 'access', 'audit', 'users', 'journey', 'radiology', 'stores', 'hr', 'accounts']],
   ['ceo', 'Chief Executive Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey']],
-  ['cfo', 'Chief Financial Officer', ['home', 'command', 'briefing', 'alerts', 'journey']],
-  ['coo', 'Chief Operating Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey']],
+  ['cfo', 'Chief Financial Officer', ['home', 'command', 'briefing', 'alerts', 'journey', 'accounts']],
+  ['coo', 'Chief Operating Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey', 'stores', 'hr']],
   ['md', 'Medical Director', ['home', 'command', 'briefing', 'alerts', 'patients', 'journey']],
   ['cio', 'Chief Information Officer', ['home', 'command', 'alerts', 'access', 'audit', 'users', 'journey']],
   ['doctor', 'Doctor', ['home', 'alerts', 'patients', 'orders', 'vitals', 'clinic', 'journey']],
@@ -111,6 +111,10 @@ export const ROLES = [
   ['pharmacist', 'Pharmacist', ['home', 'pharmacy', 'patients', 'journey']],
   ['support', 'Support Staff', []],
   ['admin_staff', 'Administrative Staff', []],
+  ['radiologist', 'Radiologist', ['home', 'alerts', 'radiology', 'patients']],
+  ['stores', 'Stores and Purchase', ['home', 'alerts', 'stores']],
+  ['hr', 'Human Resources', ['home', 'alerts', 'hr']],
+  ['accounts', 'Accounts', ['home', 'alerts', 'accounts']],
 ];
 
 export const DEMO_PASSWORD = 'Basil@2026';
@@ -128,6 +132,10 @@ export const DEMO_USERS = [
   ['security', 'Venkatesh Babu', 'Security Supervisor', 'security', 'M', 'SEC'],
   ['admin', 'PGSN Admin', 'System Administrator', 'admin', 'M', 'IT'],
   ['pharmacy', 'Nazia Shaikh', 'Chief Pharmacist', 'pharmacist', 'F', 'PHAR'],
+  ['radiology', 'Dr. Imran Siddiqui', 'Consultant Radiologist', 'radiologist', 'M', 'RAD'],
+  ['stores', 'Ramesh Goud', 'Stores and Purchase Manager', 'stores', 'M', 'FIN'],
+  ['hr', 'Kavitha Reddy', 'HR Manager', 'hr', 'F', 'HR'],
+  ['accounts', 'Prasad Murthy', 'Accounts Manager', 'accounts', 'M', 'FIN'],
 ];
 
 // Names are paired within communities so combinations look natural to Hyderabad staff. [weight, languages, male, female, surnames]
