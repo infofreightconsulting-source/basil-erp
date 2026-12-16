@@ -16,6 +16,7 @@ Product: AI-first hospital ERP for large hospitals, by PGSN Soft Tech Private Li
 - `/app` is the patient's side (separate patient login by phone + OTP, `server/routes/patientApp.js`, tokens signed with `config.patientSecret` so they cannot open staff APIs). `/display` is the waiting-hall screen (token numbers only, no names).
 - Patients get messages only from events: `server/patient/flow.js` maps each event to a patient message (`sendToPatient`). Add a new patient message there, never from a route.
 - The demo autopilot (vitals, call, finish, pharmacy packing) runs only in DEMO_MODE; real staff actions always come first.
+- `server/patient/story.js` plays the 8-step story (book → monitoring) for the demo family from the journey screen. Every step it takes is a normal event; it only fills in what no person did.
 
 ## Conventions
 - Node 22, Express, PostgreSQL (pg), Socket.IO; React 18 + Vite + Tailwind 3 + Recharts.

@@ -22,6 +22,11 @@ async function opContext(patientId) {
               AND v.status IN ('waiting','in_consult','done') ORDER BY v.id DESC LIMIT 1`, [patientId]);
 }
 
+async function admissionOf(patientId) {
+  return one(`SELECT a.id, w.name AS ward, b.code AS bed FROM admissions a JOIN beds b ON b.id=a.bed_id JOIN wards w ON w.id=b.ward_id WHERE a.patient_id=$1 AND a.status='admitted'`, [patientId]);
+}
+const condition = (score) => (score >= 7 ? 'The doctors are with them now' : score >= 5 ? 'Being watched closely' : 'Stable');
+
 // ---------- events → patient messages ----------
 export function startPatientFlow() {
   onEvent(async (ev) => {
@@ -67,28 +72,55 @@ export function startPatientFlow() {
       case 'op.completed': {
         const v = ev.entity === 'op_visit' ? await appVisit(ev.entity_id) : null;
         if (!v) return;
-        await tell(v.patient_id, { kind: 'done', title: 'Consultation complete', body: 'The prescription and any tests are in the app. Pharmacy and the lab already have them.', link: `/app/visit/${v.id}` });
+        const urgent = await one(`SELECT 1 FROM lab_orders WHERE patient_id=$1 AND priority='urgent' AND status='ordered' AND ordered_at >= $2`, [v.patient_id, v.called_at || v.booked_at]);
+        await tell(v.patient_id, urgent
+          ? { kind: 'done', title: 'Consultation complete — urgent tests', body: 'Please give your blood sample on floor 1, Main Tower, and wait in the lounge. Results come in minutes; the doctor sees them first.', link: `/app/visit/${v.id}` }
+          : { kind: 'done', title: 'Consultation complete', body: 'The prescription and any tests are in the app. Pharmacy and the lab already have them.', link: `/app/visit/${v.id}` });
         toDisplays('queue', { doctorId: v.doctor_id });
         break;
       }
+      case 'op.recall': {
+        const v = await appVisit(ev.entity_id);
+        if (!v) return;
+        const d = await doctorInfo(v.doctor_id);
+        await tell(v.patient_id, { kind: 'turn', title: `${d.name} wants to see ${v.name} again now`, body: `Please come back to ${roomFor(d).label} about the report. Please do not leave the hospital.`, link: `/app/visit/${v.id}` });
+        break;
+      }
+      case 'vitals.recorded': {
+        const a = await admissionOf(ev.patient_id);
+        if (!a || !(await accountsFor(ev.patient_id)).length) return;
+        const x = ev.payload || {};
+        await tell(ev.patient_id, { kind: 'admission', title: `Latest check: ${condition(Number(x.news2) || 0)}`,
+          body: `${a.ward}. Pulse ${x.hr}, blood pressure ${x.sbp}/${x.dbp}, oxygen ${x.spo2}%. Checked ${new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })}.`,
+          link: `/app/admission/${a.id}`, dedupeKey: `vitals:${a.id}`, replace: true });
+        break;
+      }
       case 'med.prescribed': {
+        const adm = await admissionOf(ev.patient_id);
+        if (adm) { await tell(ev.patient_id, { kind: 'rx', title: 'Treatment started', body: ev.summary.replace(/ prescribed for .*$/, ''), link: `/app/admission/${adm.id}`, dedupeKey: minuteKey('rx', ev.patient_id) }); return; }
         const op = await opContext(ev.patient_id);
         if (op) await tell(ev.patient_id, { kind: 'rx', title: 'Prescription sent to the pharmacy', body: ev.summary.replace(/ prescribed for .*$/, ''), link: `/app/visit/${op.id}`, dedupeKey: minuteKey('rx', ev.patient_id) });
         break;
       }
       case 'med.dispensed': {
+        const adm = await admissionOf(ev.patient_id);
+        if (adm) { await tell(ev.patient_id, { kind: 'pharmacy', title: 'Medicines sent to the ward', body: `Pharmacy has sent the medicines to ${adm.ward}. The nurse gives them on time.`, link: `/app/admission/${adm.id}`, dedupeKey: minuteKey('ward-meds', ev.patient_id) }); return; }
         const op = await opContext(ev.patient_id);
         if (op) await tell(ev.patient_id, { kind: 'pharmacy', title: 'Medicines are packed', body: `Collect them at the pharmacy counter, ground floor, Main Tower. Just say token ${op.token_no}.`, link: `/app/visit/${op.id}`, dedupeKey: minuteKey('packed', ev.patient_id) });
         break;
       }
       case 'lab.ordered': {
+        const adm = await admissionOf(ev.patient_id);
+        if (adm) { await tell(ev.patient_id, { kind: 'lab', title: 'Repeat test ordered', body: `${ev.summary.replace(/^.*?: /, '')}. The nurse takes the sample on the ward.`, link: `/app/admission/${adm.id}`, dedupeKey: minuteKey('ward-lab', ev.patient_id) }); return; }
         const op = await opContext(ev.patient_id);
         if (op) await tell(ev.patient_id, { kind: 'lab', title: 'Tests ordered', body: `${ev.summary.replace(/^.*?: /, '')}. Go to sample collection, floor 1, Main Tower, and say token ${op.token_no}.`, link: `/app/visit/${op.id}` });
         break;
       }
       case 'lab.collected': {
+        if (await admissionOf(ev.patient_id)) return;
         const op = await opContext(ev.patient_id);
-        if (op) await tell(ev.patient_id, { kind: 'lab', title: 'Samples collected', body: 'You will get a message the moment the report is ready. No need to wait at the hospital.', link: `/app/visit/${op.id}`, dedupeKey: minuteKey('coll', ev.patient_id) });
+        const urgent = op && await one(`SELECT 1 FROM lab_orders WHERE patient_id=$1 AND priority='urgent' AND status='collected' AND collected_at > now() - interval '2 minutes'`, [ev.patient_id]);
+        if (op) await tell(ev.patient_id, { kind: 'lab', title: 'Samples collected', body: urgent ? 'Urgent tests: results in a few minutes. Please wait in the lounge.' : 'You will get a message the moment the report is ready. No need to wait at the hospital.', link: `/app/visit/${op.id}`, dedupeKey: minuteKey('coll', ev.patient_id) });
         break;
       }
       case 'lab.result': {
@@ -96,6 +128,13 @@ export function startPatientFlow() {
         if (!accts.length) return;
         const op = await opContext(ev.patient_id);
         const test = ev.summary.split(' resulted for ')[0];
+        const adm = await admissionOf(ev.patient_id);
+        // An outpatient's abnormal report goes to the doctor first; the patient is told to stay, not shown a number alone.
+        const held = !adm && op && await one(`SELECT 1 FROM lab_results WHERE patient_id=$1 AND flag IN ('high','critical') AND resulted_at > now() - interval '10 minutes'`, [ev.patient_id]);
+        if (held) {
+          await tell(ev.patient_id, { kind: 'report', title: 'Your report is with the doctor', body: 'The doctor is looking at your results now. Please stay at the hospital.', link: `/app/visit/${op.id}`, dedupeKey: `held:${op.id}`, replace: true });
+          return;
+        }
         await tell(ev.patient_id, { kind: 'report', title: 'Report ready', body: test, link: op ? `/app/visit/${op.id}` : `/app/records/${ev.patient_id}`, dedupeKey: minuteKey('report', ev.patient_id) });
         break;
       }

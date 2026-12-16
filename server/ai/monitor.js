@@ -61,6 +61,30 @@ async function onLabResult(ev) {
     `SELECT value, resulted_at FROM lab_results WHERE patient_id=$1 AND test_code=$2 ORDER BY resulted_at DESC LIMIT 4`, [ev.patient_id, code],
   );
 
+  // An outpatient whose consultation is over and whose report comes back abnormal: in most hospitals the
+  // report waits until someone opens it, often after the patient has gone home. The AI sends it to the
+  // doctor who saw them while they are still in the building.
+  if (!ctx.admission_id && (flag === 'critical' || (flag === 'high' && code === 'TROP'))) {
+    const op = await one(
+      `SELECT v.id, v.doctor_id, v.token_no, v.diagnosis, v.done_at, s.name AS doctor FROM op_visits v JOIN staff s ON s.id=v.doctor_id
+        WHERE v.patient_id=$1 AND v.status IN ('in_consult','done') AND v.visit_at > now() - interval '12 hours' ORDER BY v.id DESC LIMIT 1`, [ctx.id]);
+    if (op) {
+      const mins = op.done_at ? Math.max(1, Math.round((Date.now() - new Date(op.done_at)) / 60000)) : null;
+      await createAlert({
+        rule: 'lab.op_result', severity: code === 'TROP' || flag === 'critical' ? 'critical' : 'high', category: 'clinical', patientId: ctx.id, sourceEventId: ev.id,
+        title: `${code === 'TROP' ? 'Heart damage marker raised' : `Dangerous ${plain.name.split(' (')[0]}`} — outpatient ${ctx.name}`,
+        explanation: `${cap(plain.name)} is ${fmt(value, code)} (normal ${t.low}–${t.high}). ${ctx.name} (${ctx.age}${ctx.gender}) is an outpatient, ` +
+          `token ${op.token_no} with ${op.doctor}${op.diagnosis ? ` for ${midSentence(op.diagnosis)}` : ''}${mins ? `; the consultation ended ${mins} min ago` : ''}. The patient is not admitted.`,
+        why: `${plain.high || 'This value is outside the safe range.'} An outpatient with this result should not go home without being seen again.`,
+        action: `${op.doctor} to call the patient back now and decide on admission.`,
+        evidence: [...history].reverse().map((h) => ({ label: t.name, value: fmt(h.value, code), at: h.resulted_at })),
+        routeRole: 'doctor', routeStaffId: op.doctor_id, escalateRole: 'md', escalateAfterMin: 10,
+        dedupeKey: `lab.op_result:${ctx.id}:${code}`,
+      });
+      return;
+    }
+  }
+
   if (flag === 'critical') {
     const dir = t.critHigh != null && value >= t.critHigh ? 'high' : 'low';
     await createAlert({

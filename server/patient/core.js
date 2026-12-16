@@ -85,14 +85,15 @@ export async function accountsFor(patientId) {
 
 // A message to the patient's phone (WhatsApp in production; the app inbox in the demo). With a dedupe key,
 // messages within the same minute are merged into one so a batch of results is a single message.
-export async function sendToPatient(accountId, { kind, title, body = '', link = null, dedupeKey = null, eventId = null }) {
+// replace: true keeps one up-to-date message instead (the latest check on an admitted family member).
+export async function sendToPatient(accountId, { kind, title, body = '', link = null, dedupeKey = null, eventId = null, replace = false }) {
   const row = dedupeKey
     ? await one(
       `INSERT INTO patient_inbox (account_id, kind, title, body, link, dedupe_key, source_event_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT (account_id, dedupe_key) WHERE dedupe_key IS NOT NULL
-       DO UPDATE SET body = CASE WHEN position(EXCLUDED.body IN patient_inbox.body) > 0 THEN patient_inbox.body ELSE patient_inbox.body || ' · ' || EXCLUDED.body END,
+       DO UPDATE SET title = EXCLUDED.title, body = CASE WHEN $8 THEN EXCLUDED.body WHEN position(EXCLUDED.body IN patient_inbox.body) > 0 THEN patient_inbox.body ELSE patient_inbox.body || ' · ' || EXCLUDED.body END,
                      read_at = NULL, created_at = now()
-       RETURNING id`, [accountId, kind, title, body, link, dedupeKey, eventId])
+       RETURNING id`, [accountId, kind, title, body, link, dedupeKey, eventId, replace])
     : await one(`INSERT INTO patient_inbox (account_id, kind, title, body, link, source_event_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
       [accountId, kind, title, body, link, eventId]);
   toAccount(accountId, 'inbox', { id: row.id, kind, title });

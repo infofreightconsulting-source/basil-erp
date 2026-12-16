@@ -206,21 +206,9 @@ router.get('/doctors', wrap(async (req, res) => {
   res.json({ date, doctors: out });
 }));
 
-router.post('/book', wrap(async (req, res) => {
-  const b = req.body || {};
-  const { aid } = req.patient;
-  const pid = Number(b.patientId);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : null;
-  const visitType = ['new', 'followup'].includes(b.visitType) ? b.visitType : 'new';
-  const mode = ['upi', 'card'].includes(b.payMethod) ? b.payMethod : 'upi';
-  if (!(await isMember(aid, pid))) return fail(res, 403, 'Choose someone on your account');
-  const d = await doctorInfo(Number(b.doctorId));
-  if (!d || !date) return fail(res, 400, 'Choose a doctor and a day');
-  const s = sessionOf(date, b.session);
-  if (!s || !worksSession(d.id, date, s.key) || s.endAt.getTime() - Date.now() < 20 * 60000) return fail(res, 400, 'That session is not open for booking. Choose another.');
-  if (await one(`SELECT 1 FROM op_visits WHERE source='app' AND patient_id=$1 AND doctor_id=$2 AND visit_date=$3 AND status NOT IN ('cancelled','done','no_show')`, [pid, d.id, date])) {
-    return fail(res, 409, 'This person already has a token with this doctor on that day');
-  }
+// One booking: token, paid bill and receipt, then the event that tells everyone. Used by the app and by the
+// demo story on the staff journey screen.
+export async function createBooking({ aid, pid, d, date, s, mode = 'upi', visitType = 'new', channel = 'app' }) {
   const p = await one('SELECT id, name, payer FROM patients WHERE id=$1', [pid]);
   const client = await pool.connect();
   let visit;
@@ -241,17 +229,41 @@ router.post('/book', wrap(async (req, res) => {
     await client.query('COMMIT');
   } catch (e) {
     await client.query('ROLLBACK');
-    if (e.status) return fail(res, e.status, e.message);
     throw e;
   } finally {
     client.release();
   }
-  await audit(actor(req), 'op.book', 'op_visit', visit.id, { via: 'patient app', token: visit.token_no, fee: d.fee });
   await emitEvent({
     type: 'op.booked', module: 'Patient app', summary: `${p.name} booked token ${visit.token_no} with ${d.name} (${d.department}), ${s.label.toLowerCase()} — paid ${money(d.fee)} by ${mode.toUpperCase()}`,
     entity: 'op_visit', entityId: visit.id, patientId: pid, buildingId: d.building_id,
-    payload: { channel: 'app', doctorId: d.id, date, session: s.key, token: visit.token_no, amount: d.fee, accountId: aid },
+    payload: { channel, doctorId: d.id, date, session: s.key, token: visit.token_no, amount: d.fee, accountId: aid },
   });
+  return visit;
+}
+
+router.post('/book', wrap(async (req, res) => {
+  const b = req.body || {};
+  const { aid } = req.patient;
+  const pid = Number(b.patientId);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : null;
+  const visitType = ['new', 'followup'].includes(b.visitType) ? b.visitType : 'new';
+  const mode = ['upi', 'card'].includes(b.payMethod) ? b.payMethod : 'upi';
+  if (!(await isMember(aid, pid))) return fail(res, 403, 'Choose someone on your account');
+  const d = await doctorInfo(Number(b.doctorId));
+  if (!d || !date) return fail(res, 400, 'Choose a doctor and a day');
+  const s = sessionOf(date, b.session);
+  if (!s || !worksSession(d.id, date, s.key) || s.endAt.getTime() - Date.now() < 20 * 60000) return fail(res, 400, 'That session is not open for booking. Choose another.');
+  if (await one(`SELECT 1 FROM op_visits WHERE source='app' AND patient_id=$1 AND doctor_id=$2 AND visit_date=$3 AND status NOT IN ('cancelled','done','no_show')`, [pid, d.id, date])) {
+    return fail(res, 409, 'This person already has a token with this doctor on that day');
+  }
+  let visit;
+  try {
+    visit = await createBooking({ aid, pid, d, date, s, mode, visitType });
+  } catch (e) {
+    if (e.status) return fail(res, e.status, e.message);
+    throw e;
+  }
+  await audit(actor(req), 'op.book', 'op_visit', visit.id, { via: 'patient app', token: visit.token_no, fee: d.fee });
   res.status(201).json({ id: visit.id, token: visit.token_no });
 }));
 

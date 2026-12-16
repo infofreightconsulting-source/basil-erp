@@ -18,18 +18,17 @@ Password for every demo account: **Basil@2026**. The sign-in page also has one-t
 | `admin` | PGSN Admin | Everything. Can reset the demo. |
 | Patient app (`/app`) | Srinivas Reddy and his mother, the demo family | Phone number **9000000001**. No SMS is sent in the demo; the code shows on screen (tap it to fill). |
 
-## Two sides of the story: the patient app and the live journey (about 6 minutes)
+## Two sides of the story: one patient from booking to monitoring (about 6 minutes)
 
-This is the demo that shows why Basil exists: comfort for the patient, an ERP that creates it for the staff, and visibility for management.
+The demo that shows why Basil exists: comfort for the patient, an ERP that creates it, and an AI that acts before others would.
 
-1. Sign in as **ceo** and open **Patient journey, live**. On the left is the patient's phone (already signed in as the demo family). On the right, every step appears the moment it reaches the hospital: which team got it, how long it took (milliseconds), and anything the AI flagged.
-2. On the phone: **Book → Cardiology → Now (demo session) → Book → Pay and book.** The token appears on the phone and the booking appears on the right, reaching the patient's phone.
-3. Within seconds the phone shows **Time to leave now** (worked out from the queue and his 25-minute travel time). Tap **I'm on my way**, then **I've arrived** and **I've scanned it** (the QR at the entrance). Reception's **Front desk → App bookings** shows him as arrived; nobody types anything.
-4. About 20 seconds later the clinic nurse records his vitals; they appear on his phone. About a minute after that the doctor calls him in: his phone says **It's your turn**, with the room. The waiting-hall screen (button at the top right) shows his token.
-5. About two minutes later the consultation finishes. Prescription and blood test go to the pharmacy and the lab at the same moment as to his phone. A minute later: **Medicines are packed**, then **Samples collected**, then **Report ready**. He never waits in a hall.
-6. On the phone, tap **Priya Reddy is in hospital**: the family sees where she is, the doctor, the latest check, the bill so far and how close discharge is.
+1. Sign in as **ceo** and open **Patient journey, live**. Left: the patient's phone (signed in as the demo family). Top: an 8-step timeline. Right: the step in focus, then every record as it reaches the hospital.
+2. Press **Play the full story**. Srinivas Reddy books a cardiology token on his phone, is told when to leave home, scans the QR on arrival, has his checks done and is called into the room.
+3. The doctor orders urgent heart tests and the consultation closes. The troponin comes back raised. The AI flags it in under a second and sends it to the doctor: the patient has already left the room. The phone tells him his report is with the doctor and to stay.
+4. The doctor takes the alert, calls him back, and he is admitted to the Cardiac Care Unit. Treatment is checked by the AI and sent to the ward. Repeat troponins rise and the AI raises "Heart damage increasing".
+5. Click any step on the timeline to show what the patient sees, what Basil does, what the AI adds, and what usually happens elsewhere. The timeline shows the time between steps and "booking to treatment" in minutes.
 
-To play the doctor yourself, sign in as **doctor** in another window and open **My clinic**: call in the next token and finish the consultation (open the record to prescribe or order tests). The simulated doctor steps in only if nobody does.
+To play the doctor yourself, sign in as **doctor** in another window: the AI alert lands there, and if you take it first, the story carries on from your decision. Tapping the phone yourself works the same way.
 
 ## The easiest way to demo: the guided tour
 

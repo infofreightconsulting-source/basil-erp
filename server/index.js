@@ -28,6 +28,7 @@ import assistantRoutes from './routes/assistant.js';
 import patientAppRoutes from './routes/patientApp.js';
 import { clinic as clinicRoutes, appointments as appointmentRoutes, display as displayRoutes, journey as journeyRoutes } from './routes/clinic.js';
 import { startPatientFlow, startPatientScheduler } from './patient/flow.js';
+import { startStoryPlayer } from './patient/story.js';
 import { startAnalyser } from './lab/analyser.js';
 import { startNotifier, pauseNotifier, resumeNotifier } from './notify/worker.js';
 import { emitEvent } from './events.js';
@@ -145,6 +146,7 @@ server.listen(config.port, () => console.log(`[basil] listening on :${config.por
   startNotifier();
   startPatientFlow();
   startPatientScheduler();
+  startStoryPlayer();
   startDayRollover();
   if (config.demo) startAnalyser();
   ready = true;

@@ -8,6 +8,9 @@ import { emitEvent } from '../events.js';
 import { istDateStr } from '../lib/time.js';
 import { sessionQueue, sessionsOn, doctorInfo, roomFor, hm } from '../patient/core.js';
 import { callVisit, completeVisit } from '../patient/flow.js';
+import { startStory } from '../patient/story.js';
+import { config } from '../config.js';
+import { LAB_TESTS } from '../lib/clinical.js';
 
 const fail = (res, code, error) => res.status(code).json({ error });
 
@@ -112,7 +115,8 @@ journey.use(requireModule('journey'));
 
 const LANE = (t) => (t.startsWith('op.booked') || t.startsWith('op.cancel') || t === 'op.on_the_way' || t === 'op.leave_alert' || t === 'patient.app_signup' || t === 'feedback.received' ? 'Patient'
   : t === 'op.checkin' || t === 'patient.registered' ? 'Front desk'
-    : t === 'op.vitals' ? 'Nursing'
+    : t === 'op.vitals' || t.startsWith('vitals.') ? 'Nursing'
+    : t.startsWith('alert.') ? 'AI monitor'
       : t.startsWith('op.') ? 'Doctor'
         : t.startsWith('med.') || t.startsWith('stock.') ? 'Pharmacy'
           : t.startsWith('lab.') ? 'Laboratory'
@@ -145,4 +149,67 @@ journey.get('/feed', wrap(async (req, res) => {
       ms: times.length ? Math.max(0, Math.min(...times) - new Date(e.created_at).getTime()) : null,
     };
   }));
+}));
+
+// ---------- the full story: one patient from booking to monitoring, as an 8-step timeline ----------
+journey.post('/story', wrap(async (req, res) => {
+  try {
+    const r = await startStory(req.user.username);
+    await audit(req, 'demo.story_start', 'op_visit', r.visitId, { outcome: 'saved' });
+    res.status(201).json(r);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+}));
+
+journey.get('/story', wrap(async (req, res) => {
+  const st = await one(`SELECT * FROM demo_stories ORDER BY id DESC LIMIT 1`);
+  if (!st) return res.json({ demo: config.demo, story: null });
+  const evs = await many(`SELECT id, type, summary, payload, entity_id, created_at FROM events WHERE patient_id=$1 AND created_at >= $2 ORDER BY id`, [st.patient_id, st.started_at]);
+  const v = await one(`SELECT v.token_no, v.fee, p.name, s.name AS doctor FROM op_visits v JOIN patients p ON p.id=v.patient_id JOIN staff s ON s.id=v.doctor_id WHERE v.id=$1`, [st.visit_id]);
+  const first = (pred) => evs.find(pred) || null;
+  const at = (e) => (e ? e.created_at : null);
+  const hmS = (d) => new Date(d).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+  const secs = (a, b) => (a && b ? Math.max(0, Math.round((new Date(b) - new Date(a)) / 1000)) : null);
+
+  const booked = first((e) => e.type === 'op.booked' && e.entity_id === st.visit_id);
+  const leave = first((e) => e.type === 'op.leave_alert');
+  const checkin = first((e) => e.type === 'op.checkin' && e.entity_id === st.visit_id);
+  const vit = first((e) => e.type === 'op.vitals');
+  const called = first((e) => e.type === 'op.called');
+  const done = first((e) => e.type === 'op.completed');
+  const ordered = first((e) => e.type === 'lab.ordered');
+  const results = evs.filter((e) => e.type === 'lab.result');
+  const opResults = results.filter((e) => !st.admission_id || new Date(e.created_at) < new Date(evs.find((x) => x.type === 'ip.admit')?.created_at || 8.64e15));
+  const alert = st.alert_id ? await one(`SELECT id, title, created_at, ack_at, ack_by FROM alerts WHERE id=$1`, [st.alert_id]) : null;
+  const notified = alert ? await one(`SELECT min(n.created_at) AS at, string_agg(DISTINCT u.username, ', ') AS who FROM notifications n JOIN users u ON u.id=n.user_id JOIN events e ON e.id=n.source_event_id WHERE e.entity='alert' AND e.entity_id=$1`, [alert.id]) : null;
+  const recall = first((e) => e.type === 'op.recall');
+  const admit = first((e) => e.type === 'ip.admit');
+  const rx = evs.filter((e) => e.type === 'med.prescribed' && admit && e.created_at >= admit.created_at);
+  const disp = evs.filter((e) => e.type === 'med.dispensed' && admit && e.created_at >= admit.created_at);
+  const ward = evs.filter((e) => e.type === 'vitals.recorded');
+  const trend = await one(`SELECT title, created_at, ack_at, ack_by FROM alerts WHERE patient_id=$1 AND rule LIKE 'lab.trend.%' AND created_at >= $2 ORDER BY id LIMIT 1`, [st.patient_id, st.started_at]);
+  const trops = results.filter((e) => e.payload?.code === 'TROP').map((e) => e.payload.value);
+  const fmtR = (e) => `${LAB_TESTS[e.payload.code]?.name || e.payload.code} ${e.payload.value}${e.payload.flag !== 'normal' ? ` (${e.payload.flag})` : ''}`;
+  const lastWard = ward[ward.length - 1]?.payload;
+
+  const stages = [
+    { key: 'book', at: at(booked), facts: booked ? [`Token ${v.token_no} with ${v.doctor}, paid ₹${Number(v.fee).toLocaleString('en-IN')}`, leave ? `“Time to leave” sent at ${hmS(leave.created_at)}` : null] : [] },
+    { key: 'visit', at: at(checkin), facts: checkin ? ['Checked in by QR at the entrance', vit ? `Nurse’s checks in the record ${secs(checkin.created_at, vit.created_at)} s later` : null] : [] },
+    { key: 'consult', at: at(called), facts: called ? [`Called to the room on the phone`, ordered ? 'Urgent tests went to the lab as the doctor ordered them' : null, done ? 'Consultation closed' : null] : [] },
+    { key: 'lab', at: at(opResults[0]), facts: opResults.slice(0, 3).map(fmtR) },
+    { key: 'action', at: alert ? alert.created_at : null, facts: alert ? [
+      `AI flagged it ${secs(opResults.find((e) => e.payload?.code === 'TROP')?.created_at, alert.created_at) ?? 0} s after the result`,
+      notified?.at ? `On the doctor’s phone in ${Math.max(0, Math.round((new Date(notified.at) - new Date(alert.created_at))))} ms` : null,
+      alert.ack_at ? `${alert.ack_by} took it ${secs(alert.created_at, alert.ack_at)} s later` : 'Waiting for the doctor',
+      recall ? 'Patient called back before leaving' : null] : [] },
+    { key: 'admit', at: at(admit), facts: admit ? [admit.summary.replace(/^.*? admitted to /, ''), `${secs(recall?.created_at || alert?.ack_at, admit.created_at) ?? 0} s from decision to bed`] : [] },
+    { key: 'treat', at: at(rx[0]), facts: rx.length ? [`${rx.length} medicines, each checked by the AI before saving`, disp.length ? `Sent up from pharmacy ${secs(rx[0].created_at, disp[0].created_at)} s later` : null] : [] },
+    { key: 'monitor', at: at(ward[0]), facts: ward.length ? [
+      lastWard ? `Latest: pulse ${lastWard.hr}, BP ${lastWard.sbp}/${lastWard.dbp}, NEWS2 ${lastWard.news2}` : null,
+      trops.length > 1 ? `Troponin ${trops.join(' → ')} ng/L` : null,
+      trend ? `AI: ${trend.title.split(' — ')[0]}${trend.ack_at ? ` → ${trend.ack_by}` : ''}` : null] : [] },
+  ].map((x) => ({ ...x, facts: x.facts.filter(Boolean) }));
+  res.json({ demo: config.demo, story: { id: st.id, patient: v.name, startedAt: st.started_at, endedAt: st.ended_at, stages } });
 }));

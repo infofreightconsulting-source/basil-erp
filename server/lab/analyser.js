@@ -11,7 +11,7 @@ const SPEED = { urgent: { collect: 20, result: 45 }, routine: { collect: 45, res
 // Diagnoses that push particular tests out of range. 'rise' continues an upward trend on repeat tests.
 const BIAS = [
   [/kidney|renal|\bAKI\b|nephr/i, { CREAT: [2.2, 3.0, 'rise'], K: [6.1, 6.5] }],
-  [/coronary|STEMI|NSTEMI|myocard|angina|chest pain/i, { TROP: [70, 140, 'rise'] }],
+  [/coronary|STEMI|NSTEMI|myocard|angina|chest pain|chest discomfort|heart attack/i, { TROP: [70, 140, 'rise'] }],
   [/sepsis|pneumonia|infection|cellulitis/i, { WBC: [14, 22], LACT: [2.4, 3.6] }],
   [/anaemi|bleed|haemorrhag/i, { HB: [6.0, 7.6] }],
   [/diabet|DKA|hyperglyc/i, { GLU: [320, 470] }],
@@ -25,7 +25,7 @@ async function valueFor(order) {
   const rule = BIAS.filter(([re]) => re.test(order.diagnosis || '')).map(([, r]) => r[order.test_code]).find(Boolean);
   let v;
   if (rule) {
-    v = last && rule[2] === 'rise' ? Number(last.value) * (1.3 + Math.random() * 0.25) : between(rule);
+    v = last && rule[2] === 'rise' && Number(last.value) > t.high ? Number(last.value) * (1.3 + Math.random() * 0.25) : between(rule);
   } else if (last) {
     v = Number(last.value) * (0.96 + Math.random() * 0.08);
   } else {
@@ -36,7 +36,7 @@ async function valueFor(order) {
 
 async function tick() {
   const due = await many(
-    `SELECT o.*, p.name, a.diagnosis, w.building_id FROM lab_orders o JOIN patients p ON p.id=o.patient_id
+    `SELECT o.*, p.name, COALESCE(a.diagnosis, (SELECT v.diagnosis FROM op_visits v WHERE v.patient_id=o.patient_id AND v.diagnosis IS NOT NULL AND v.visit_at > now() - interval '1 day' ORDER BY v.id DESC LIMIT 1)) AS diagnosis, w.building_id FROM lab_orders o JOIN patients p ON p.id=o.patient_id
        LEFT JOIN admissions a ON a.id=o.admission_id LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id
       WHERE (o.status='ordered' AND o.ordered_at < now() - make_interval(secs => CASE o.priority WHEN 'urgent' THEN ${SPEED.urgent.collect} ELSE ${SPEED.routine.collect} END))
          OR (o.status='collected' AND o.collected_at < now() - make_interval(secs => CASE o.priority WHEN 'urgent' THEN ${SPEED.urgent.result} ELSE ${SPEED.routine.result} END))

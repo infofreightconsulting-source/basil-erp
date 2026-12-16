@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Eye, EyeOff, Loader2, Check, Briefcase, Pill, IndianRupee, Settings2, Stethoscope, Server, HeartPulse, Syringe, Shield, ConciergeBell, UserCog, Smartphone } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Check, Briefcase, Pill, IndianRupee, Settings2, Stethoscope, Server, HeartPulse, Syringe, Shield, ConciergeBell, UserCog, Smartphone, ChevronRight } from 'lucide-react';
 import { useAuth, homeFor } from '../auth.jsx';
 import { api } from '../api.js';
 
@@ -60,11 +59,23 @@ export default function Login() {
           <span className="grid h-11 w-11 place-items-center rounded-[11px] bg-brand-600" aria-hidden>
             <svg viewBox="0 0 24 24" className="h-6 w-6"><path d="M3 13h4l2-5 3 9 2-6 2 2h5" stroke="white" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </span>
-          <h1 className="mt-4 text-[22px] font-semibold">Sign in to Basil</h1>
-          <p className="mt-1 text-[13.5px] text-ink-soft">Hospital ERP · use your hospital username and password</p>
+          <h1 className="mt-4 text-[22px] font-semibold">Basil</h1>
+          <p className="mt-1 text-[13.5px] text-ink-soft">Comfort for patients. One connected hospital behind it.</p>
         </div>
 
-        <form className="card mt-6 space-y-3.5 p-5 sm:p-6" onSubmit={submit} noValidate>
+        <a href="/app" className="card mt-6 flex items-center gap-4 p-5 hover:bg-surface-hover sm:p-6">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-700"><Smartphone className="h-5 w-5" strokeWidth={1.8} aria-hidden /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold">Patients and families</span>
+            <span className="mt-0.5 block text-[13px] text-ink-soft">Book a token, wait at home, follow the visit and a family member’s stay.</span>
+            {demo && <span className="mt-1.5 block text-[12px] text-ink-faint">Demo family phone 9000000001; the code shows on screen.</span>}
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-ink-faint" aria-hidden />
+        </a>
+
+        <h2 className="mt-8 text-[13px] font-semibold text-ink">Hospital staff</h2>
+        <p className="text-[12.5px] text-ink-soft">Sign in with your hospital username and password.</p>
+        <form className="card mt-2 space-y-3.5 p-5 sm:p-6" onSubmit={submit} noValidate>
           <label className="block">
             <span className="text-[12.5px] font-medium text-ink-soft">Username</span>
             <input className="input mt-1 h-9" value={username} onChange={(e) => { setUsername(e.target.value); setPicked(null); }} autoComplete="username" required aria-invalid={!!error} />
@@ -108,13 +119,6 @@ export default function Login() {
                 </li>
               ))}
             </ul>
-            <a href="/app" className="card mt-4 flex items-center gap-3 px-3.5 py-3 hover:bg-surface-hover">
-              <Smartphone className="h-5 w-5 shrink-0 text-brand-600" strokeWidth={1.8} aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-medium">Patient app — the patient's side</span>
-                <span className="block text-[12px] text-ink-soft">Book a token, wait at home, follow the visit. Demo family phone 9000000001; the code shows on screen.</span>
-              </span>
-            </a>
           </section>
         )}
         <p className="mt-10 text-center text-[11.5px] text-ink-faint">PGSN Soft Tech Private Limited, Hyderabad · Demo data is synthetic</p>
