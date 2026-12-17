@@ -11,26 +11,48 @@ const router = Router();
 export const maskPhone = (p) => (p ? `${p.slice(0, 2)}xxxxx${p.slice(-3)}` : null);
 export const maskAbha = (a) => (a ? `xx-xxxx-xxxx-${a.slice(-4)}` : null);
 
+// The patient list: inpatients, today's outpatients or everyone, with filters, search and pages.
 router.get('/', requireModule('patients'), wrap(async (req, res) => {
   const term = String(req.query.q || '').trim();
-  let rows;
-  const base = `SELECT p.id, p.uhid, p.name, p.gender, date_part('year', age(p.dob))::int AS age, p.phone, p.city, p.payer, p.insurer, p.abha,
-                       a.ip_no, b.code AS bed, w.name AS ward
-                  FROM patients p
-                  LEFT JOIN admissions a ON a.patient_id=p.id AND a.status='admitted'
-                  LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id`;
-  if (!term) {
-    rows = await many(`${base} WHERE a.id IS NOT NULL
-      ORDER BY EXISTS (SELECT 1 FROM alerts x WHERE x.patient_id=p.id AND x.status='open') DESC,
-               (w.kind IN ('icu','hdu','picu','nicu')) DESC, a.admitted_at DESC LIMIT 30`);
-  } else if (/^\d{4,}$/.test(term)) {
-    rows = await many(`${base} WHERE p.phone LIKE $1 ORDER BY p.id DESC LIMIT 30`, [`%${term}%`]);
-  } else if (/^(BSL|IP)/i.test(term)) {
-    rows = await many(`${base} WHERE p.uhid ILIKE $1 OR a.ip_no ILIKE $1 ORDER BY p.id LIMIT 30`, [`${term}%`]);
-  } else {
-    rows = await many(`${base} WHERE lower(p.name) LIKE $1 ORDER BY (a.id IS NULL), p.id DESC LIMIT 30`, [`%${term.toLowerCase()}%`]);
+  const scope = ['inpatients', 'today', 'all'].includes(req.query.scope) ? req.query.scope : (term ? 'all' : 'inpatients');
+  const size = Math.min(100, Math.max(10, Number(req.query.size) || 25));
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const params = [];
+  const conds = ['TRUE'];
+  if (scope === 'inpatients') conds.push('a.id IS NOT NULL');
+  if (scope === 'today') conds.push(`EXISTS (SELECT 1 FROM op_visits v WHERE v.patient_id=p.id AND v.visit_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') AND v.status NOT IN ('cancelled','booked'))`);
+  if (req.query.ward) { params.push(Number(req.query.ward)); conds.push(`w.id=$${params.length}`); }
+  if (req.query.department) { params.push(Number(req.query.department)); conds.push(`a.department_id=$${params.length}`); }
+  if (req.query.payer) { params.push(req.query.payer); conds.push(`p.payer=$${params.length}`); }
+  if (req.query.alerts === '1') conds.push(`EXISTS (SELECT 1 FROM alerts x WHERE x.patient_id=p.id AND x.status='open')`);
+  if (term) {
+    if (/^\d{4,}$/.test(term)) { params.push(`%${term}%`); conds.push(`p.phone LIKE $${params.length}`); }
+    else if (/^(BSL|IP)/i.test(term)) { params.push(`${term.toUpperCase()}%`); conds.push(`(p.uhid ILIKE $${params.length} OR a.ip_no ILIKE $${params.length})`); }
+    else { params.push(`%${term.toLowerCase()}%`); conds.push(`lower(p.name) LIKE $${params.length}`); }
   }
-  res.json({ patients: rows.map((r) => ({ ...r, phone: maskPhone(r.phone), abha: maskAbha(r.abha) })), mode: term ? 'search' : 'inpatients' });
+  const from = `FROM patients p
+                LEFT JOIN admissions a ON a.patient_id=p.id AND a.status='admitted'
+                LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id
+                LEFT JOIN departments d ON d.id=a.department_id LEFT JOIN staff s ON s.id=a.doctor_id
+               WHERE ${conds.join(' AND ')}`;
+  const [count, rows] = await Promise.all([
+    one(`SELECT count(*)::int AS n ${from}`, params),
+    many(`SELECT p.id, p.uhid, p.name, p.gender, date_part('year', age(p.dob))::int AS age, p.phone, p.city, p.payer, p.insurer, p.abha,
+                 a.ip_no, a.admitted_at, b.code AS bed, w.name AS ward, d.name AS department, s.name AS doctor,
+                 (SELECT count(*) FROM alerts x WHERE x.patient_id=p.id AND x.status='open')::int AS open_alerts
+            ${from}
+           ORDER BY (SELECT count(*) FROM alerts x WHERE x.patient_id=p.id AND x.status='open') DESC, (w.kind IN ('icu','hdu','picu','nicu')) DESC NULLS LAST, a.admitted_at DESC NULLS LAST, p.id DESC
+           LIMIT ${size} OFFSET ${(page - 1) * size}`, params),
+  ]);
+  res.json({ patients: rows.map((r) => ({ ...r, phone: maskPhone(r.phone), abha: maskAbha(r.abha) })), total: count.n, page, size, scope });
+}));
+
+router.get('/filters', requireModule('patients'), wrap(async (req, res) => {
+  const [wards, departments] = await Promise.all([
+    many(`SELECT id, name FROM wards ORDER BY name`),
+    many(`SELECT id, name FROM departments WHERE kind='clinical' ORDER BY name`),
+  ]);
+  res.json({ wards, departments });
 }));
 
 router.get('/:id', requireModule('patients'), wrap(async (req, res) => {

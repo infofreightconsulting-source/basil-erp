@@ -4,7 +4,7 @@ import { Search, X, ChevronDown, ShieldAlert, Wrench, IndianRupee, Loader2, File
 import { api, getPatientReport } from '../api.js';
 import { useAutoRefresh, useSocketStatus, alertsChanged } from '../components/live.js';
 import { useToast } from '../components/Toast.jsx';
-import { SevTag, StatusTag, Empty, Loading, ErrorState, Info } from '../components/Bits.jsx';
+import { SevTag, StatusTag, Empty, Loading, ErrorState, Info, Pager } from '../components/Bits.jsx';
 import PatientReport, { LabTable, VitalsChart } from '../components/PatientReport.jsx';
 import { ago, dateTime, time, CATEGORY, SEV, initials, minsBetween, duration } from '../util.js';
 
@@ -181,16 +181,17 @@ export default function Alerts() {
   const [depts, setDepts] = useState([]);
   const [busyId, setBusyId] = useState(null);
   const reqRef = useRef(0);
+  const [page, setPage] = useState(1);
 
-  const query = (t = tab, ff = f) => {
-    const qs = new URLSearchParams({ status: t });
+  const query = (t = tab, ff = f, pg = page) => {
+    const qs = new URLSearchParams({ status: t, page: String(pg), size: '20' });
     for (const [k, v] of Object.entries(ff)) if (v) qs.set(k, v);
     return `/alerts?${qs}`;
   };
-  const load = async (t = tab, ff = f) => {
+  const load = async (t = tab, ff = f, pg = page) => {
     const n = ++reqRef.current;
     try {
-      const r = await api(query(t, ff));
+      const r = await api(query(t, ff, pg));
       if (n === reqRef.current) { setData(r); setErr(''); }
     } catch (e) { if (n === reqRef.current) setErr(e.message); }
   };
@@ -198,9 +199,10 @@ export default function Alerts() {
   useEffect(() => { api('/alerts/departments').then(setDepts).catch(() => {}); }, []);
   useEffect(() => { const t = setTimeout(() => setFilter({ q: qInput }), 300); return () => clearTimeout(t); }, [qInput]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setFilter = (patch) => { const nf = { ...f, ...patch }; if (JSON.stringify(nf) === JSON.stringify(f)) return; setF(nf); setData(null); load(tab, nf); };
-  const switchTab = (t) => { setTab(t); setData(null); load(t, f); };
-  const clear = () => { setQInput(''); setF(EMPTY_FILTERS); setData(null); load(tab, EMPTY_FILTERS); };
+  const setFilter = (patch) => { const nf = { ...f, ...patch }; if (JSON.stringify(nf) === JSON.stringify(f)) return; setF(nf); setPage(1); setData(null); load(tab, nf, 1); };
+  const switchTab = (t) => { setTab(t); setPage(1); setData(null); load(t, f, 1); };
+  const goPage = (p) => { setPage(p); setData(null); load(tab, f, p); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const clear = () => { setQInput(''); setF(EMPTY_FILTERS); setPage(1); setData(null); load(tab, EMPTY_FILTERS, 1); };
   const filtered = Object.entries(f).some(([k, v]) => v && !(k === 'sort' && v === 'urgent'));
 
   const act = async (a, kind, note) => {
@@ -304,7 +306,7 @@ export default function Alerts() {
                 ))}
               </ul>
             )}
-          {data?.alerts.length === 300 && <p className="mt-3 text-sm text-ink-soft">Showing the first 300. Use search or filters to narrow down.</p>}
+          {data && <div className="mt-2"><Pager page={data.page} size={data.size} total={data.total} onPage={goPage} noun="alerts" /></div>}
         </div>
 
         <aside className="card card-pad h-fit">

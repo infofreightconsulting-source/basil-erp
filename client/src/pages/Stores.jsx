@@ -4,7 +4,7 @@ import { Loader2, Sparkles, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import { useAutoRefresh } from '../components/live.js';
-import { PageHead, Loading, ErrorState, Empty, Modal, Field, KpiCard } from '../components/Bits.jsx';
+import { PageHead, Loading, ErrorState, Empty, Modal, Field, KpiCard, Pager } from '../components/Bits.jsx';
 import { ago, fmtNum, inr, date } from '../util.js';
 
 function Indents() {
@@ -151,8 +151,9 @@ function Orders({ start, clearStart }) {
   const [creating, setCreating] = useState(false);
   const [receive, setReceive] = useState(null);
   const [inv, setInv] = useState('');
-  const load = () => Promise.all([api('/stores/purchase-orders'), api('/stores/stock')]).then(([r, s]) => { setD(r); setItems(s); setErr(''); }).catch((e) => setErr(e.message));
-  useAutoRefresh(load, 30000, []);
+  const [page, setPage] = useState(1);
+  const load = (pg = page) => Promise.all([api(`/stores/purchase-orders?page=${pg}`), api('/stores/stock')]).then(([r, s]) => { setD(r); setItems(s); setErr(''); }).catch((e) => setErr(e.message));
+  useAutoRefresh(() => load(), 30000, []);
   const doReceive = async () => {
     try { const r = await api(`/stores/purchase-orders/${receive.id}/receive`, { method: 'POST', body: { invoice: inv } }); toast(`Goods received (${r.grnNo}). Stock and accounts are updated.`); setReceive(null); setInv(''); load(); }
     catch (e) { toast(e.message, 'error'); }
@@ -180,6 +181,7 @@ function Orders({ start, clearStart }) {
           </li>
         ))}
       </ul>
+      <div className="border-t border-ink-line px-4"><Pager page={d.page} size={d.size} total={d.total} onPage={(p) => { setPage(p); load(p); }} noun="orders" /></div>
       {showNew && <NewPo vendors={d.vendors} items={items} start={start} onClose={() => { setCreating(false); clearStart(); }} onSaved={load} />}
       {receive && (
         <Modal title={`Receive goods — ${receive.po_no}`} onClose={() => setReceive(null)}
@@ -198,8 +200,8 @@ export default function Stores() {
   const tab = params.get('tab') || 'indents';
   const [start, setStart] = useState(null);
   const [kpi, setKpi] = useState(null);
-  useAutoRefresh(() => Promise.all([api('/stores/stock'), api('/stores/indents'), api('/stores/purchase-orders')]).then(([s, i, p]) => setKpi({
-    risk: s.filter((x) => x.at_risk).length, value: s.reduce((t, x) => t + x.stock * x.price, 0), waiting: i.filter((x) => x.status === 'requested').length, onOrder: p.orders.filter((o) => o.status === 'sent').length,
+  useAutoRefresh(() => Promise.all([api('/stores/stock'), api('/stores/indents'), api('/stores/purchase-orders?status=sent')]).then(([s, i, p]) => setKpi({
+    risk: s.filter((x) => x.at_risk).length, value: s.reduce((t, x) => t + x.stock * x.price, 0), waiting: i.filter((x) => x.status === 'requested').length, onOrder: p.total,
   })).catch(() => {}), 30000, ['event']);
   return (
     <div className="space-y-5">

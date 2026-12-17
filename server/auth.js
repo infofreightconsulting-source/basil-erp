@@ -38,6 +38,15 @@ export function requireAuth(req, res, next) {
 
 // Module-level permission check against the role's module list (read fresh, so role changes apply at once).
 const cache = new Map();
+// Any one of several modules opens the route (e.g. pay review: People or Finance).
+export function requireAnyModule(modules) {
+  return async (req, res, next) => {
+    const r = await one('SELECT modules FROM roles WHERE code=$1', [req.user.role]);
+    if (!modules.some((m) => (r?.modules || []).includes(m))) return res.status(403).json({ error: 'Your role does not have access to this module' });
+    next();
+  };
+}
+
 export function requireModule(module) {
   return async (req, res, next) => {
     let mods = cache.get(req.user.role);

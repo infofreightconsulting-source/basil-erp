@@ -15,6 +15,7 @@ export async function ensureModuleData() {
   await seedRadiology();
   await seedStores();
   await seedAccounts();
+  await seedCosts();
   await markAttendance();
   await postPending();
 }
@@ -83,9 +84,9 @@ async function seedHr() {
   await q(`INSERT INTO attendance (staff_id, day, shift, status, in_at)
            SELECT p.staff_id, d::date, p.shift,
                   CASE WHEN (p.staff_id + extract(doy FROM d)::int) % 7 = 0 THEN 'off'
-                       WHEN (p.staff_id * 31 + extract(doy FROM d)::int * 17) % 100 < 3 THEN 'absent'
+                       WHEN (p.staff_id * 31 + extract(doy FROM d)::int * 17) % 100 < 1 + (p.staff_id * 7) % 9 THEN 'absent'
                        WHEN (p.staff_id * 37 + extract(doy FROM d)::int * 11) % 100 < 2 THEN 'leave'
-                       WHEN (p.staff_id * 13 + extract(doy FROM d)::int * 7) % 100 < 6 THEN 'late' ELSE 'present' END, NULL
+                       WHEN (p.staff_id * 13 + extract(doy FROM d)::int * 7) % 100 < 1 + (p.staff_id * 11) % 13 THEN 'late' ELSE 'present' END, NULL
              FROM hr_profiles p, generate_series($1::date - 30, $1::date - 1, interval '1 day') d
            ON CONFLICT DO NOTHING`, [today]);
   console.log('[basil] people records ready');
@@ -263,3 +264,44 @@ async function seedAccounts() {
 }
 
 export { pool };
+
+// ---------- monthly running costs (six months) ----------
+const COSTS = [
+  ['Medicines and drugs purchased', 320000000, 'From pharmacy distributors'],
+  ['Consultant professional fees', 196000000, 'Visiting and fee-share consultants'],
+  ['Implants and surgical consumables', 108000000, 'Stents, orthopaedic implants, OT consumables'],
+  ['Laboratory reagents', 21500000, 'Chemistry, haematology, microbiology'],
+  ['Electricity', 11800000, 'About 1.45 million units at ₹8.1'],
+  ['Patient food and kitchen', 6300000, 'Diet for inpatients, three meals and two snacks a day'],
+  ['Housekeeping contract', 4200000, 'Cleaning and patient transport staff'],
+  ['Medical gases', 3800000, 'Oxygen top-up, nitrous oxide, medical air'],
+  ['IT, software and connectivity', 2800000, 'Licences, internet, data centre'],
+  ['Security contract', 2400000, 'Guards across four buildings'],
+  ['Repairs and civil maintenance', 1800000, 'Buildings, lifts, plumbing'],
+  ['Laundry and linen', 1600000, 'Outsourced laundry'],
+  ['Staff canteen subsidy', 1400000, 'Subsidised meals for staff on duty'],
+  ['Insurance premiums', 1200000, 'Property, liability and equipment'],
+  ['Diesel for generators', 900000, 'Back-up power'],
+  ['Biomedical waste disposal', 700000, 'Authorised common treatment facility'],
+  ['Water', 600000, 'Municipal supply and tankers'],
+];
+async function seedCosts() {
+  if (await one('SELECT 1 FROM hospital_costs LIMIT 1')) return;
+  const r = makeRng(6602);
+  const now = new Date();
+  const ist = istDateStr(now);
+  const y = Number(ist.slice(0, 4)); const m = Number(ist.slice(5, 7));
+  const day = Number(ist.slice(8, 10));
+  const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (let k = 5; k >= 0; k--) {
+    const d = new Date(Date.UTC(y, m - 1 - k, 1));
+    const month = d.toISOString().slice(0, 10);
+    const part = k === 0 ? day / daysIn : 1;
+    const season = 1 + (k === 0 ? 0 : -0.012 * k); // costs creep up month by month
+    for (const [cat, base, detail] of COSTS) {
+      const amt = Math.round((base * season * r.float(0.95, 1.05) * part) / 1000) * 1000;
+      await q(`INSERT INTO hospital_costs (month, category, amount, detail) VALUES ($1,$2,$3,$4)`, [month, cat, amt, k === 0 ? `${detail} (to date)` : detail]);
+    }
+  }
+  console.log('[basil] running costs ready');
+}

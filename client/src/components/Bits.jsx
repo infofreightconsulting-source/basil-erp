@@ -185,3 +185,27 @@ export function Field({ label, hint, children, className = '', group = false }) 
     </label>
   );
 }
+
+// Page controls for long lists: "21–40 of 312", previous and next, and a page jump.
+export function Pager({ page, size, total, onPage, noun = 'items' }) {
+  if (!total || total <= size) return total ? <p className="px-1 py-2 text-[12.5px] text-ink-soft">{total} {noun}</p> : null;
+  const pages = Math.ceil(total / size);
+  const from = (page - 1) * size + 1;
+  const to = Math.min(total, page * size);
+  const near = [...new Set([1, page - 1, page, page + 1, pages])].filter((p) => p >= 1 && p <= pages).sort((a, b) => a - b);
+  return (
+    <nav className="flex flex-wrap items-center justify-between gap-3 px-1 py-2" aria-label="Pages">
+      <p className="text-[12.5px] text-ink-soft"><span className="num">{from.toLocaleString('en-IN')}–{to.toLocaleString('en-IN')}</span> of <span className="num">{total.toLocaleString('en-IN')}</span> {noun}</p>
+      <div className="flex items-center gap-1">
+        <button className="btn btn-line h-8 px-3 text-[13px]" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
+        {near.map((p, i) => (
+          <span key={p} className="flex items-center">
+            {i > 0 && p - near[i - 1] > 1 && <span className="px-1 text-ink-faint">…</span>}
+            <button className={`h-8 min-w-8 rounded-md px-2 text-[13px] num ${p === page ? 'bg-brand-600 text-white' : 'hover:bg-surface-hover'}`} aria-current={p === page ? 'page' : undefined} onClick={() => onPage(p)}>{p}</button>
+          </span>
+        ))}
+        <button className="btn btn-line h-8 px-3 text-[13px]" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>
+      </div>
+    </nav>
+  );
+}

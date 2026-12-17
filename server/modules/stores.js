@@ -143,15 +143,19 @@ router.post('/indents/:id/issue', wrap(async (req, res) => {
 router.get('/stock', wrap(async (req, res) => res.json(await coverage())));
 
 router.get('/purchase-orders', wrap(async (req, res) => {
-  const [orders, vendors] = await Promise.all([
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const status = ['sent', 'received'].includes(req.query.status) ? req.query.status : null;
+  const [orders, vendors, count] = await Promise.all([
     many(`SELECT po.id, po.po_no, po.status, po.total, po.created_at, po.created_by, po.expected_on::text, v.name AS vendor, g.grn_no, g.vendor_invoice, g.received_at,
                  json_agg(json_build_object('name', s.name, 'unit', s.unit, 'qty', l.qty, 'rate', l.rate) ORDER BY s.name) AS lines
             FROM purchase_orders po JOIN vendors v ON v.id=po.vendor_id JOIN po_lines l ON l.po_id=po.id JOIN store_items s ON s.code=l.item_code
             LEFT JOIN grns g ON g.po_id=po.id
-           GROUP BY po.id, v.name, g.grn_no, g.vendor_invoice, g.received_at ORDER BY (po.status='sent') DESC, po.created_at DESC LIMIT 60`),
+           ${status ? `WHERE po.status='${status}'` : ''}
+           GROUP BY po.id, v.name, g.grn_no, g.vendor_invoice, g.received_at ORDER BY (po.status='sent') DESC, po.created_at DESC LIMIT 15 OFFSET ${(page - 1) * 15}`),
     many(`SELECT id, name, category, lead_days, payment_days FROM vendors ORDER BY name`),
+    one(`SELECT count(*)::int AS n FROM purchase_orders ${status ? `WHERE status='${status}'` : ''}`),
   ]);
-  res.json({ orders, vendors });
+  res.json({ orders, vendors, total: count.n, page, size: 15 });
 }));
 
 router.post('/purchase-orders', wrap(async (req, res) => {

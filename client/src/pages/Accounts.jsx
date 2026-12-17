@@ -4,7 +4,7 @@ import { AlertTriangle } from 'lucide-react';
 import { api } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import { useAutoRefresh } from '../components/live.js';
-import { PageHead, Loading, ErrorState, Empty, Modal, Field, KpiCard } from '../components/Bits.jsx';
+import { PageHead, Loading, ErrorState, Empty, Modal, Field, KpiCard, Pager } from '../components/Bits.jsx';
 import { inr, crore, date, dateTime } from '../util.js';
 
 function Bars({ title, rows, total, tone }) {
@@ -107,15 +107,16 @@ function Payables() {
 
 function Ledger() {
   const [account, setAccount] = useState('');
+  const [page, setPage] = useState(1);
   const [d, setD] = useState(null);
-  const load = () => api(`/accounts/ledger${account ? `?account=${account}` : ''}`).then(setD).catch(() => {});
+  const load = () => api(`/accounts/ledger?page=${page}${account ? `&account=${account}` : ''}`).then(setD).catch(() => {});
   useAutoRefresh(load, 30000, []);
-  useEffect(() => { load(); }, [account]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [account, page]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-ink-line px-5 py-3">
         <h2 className="h-section mr-auto">Ledger</h2>
-        <select className="input h-8 w-72" value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Account">
+        <select className="input h-8 w-72" value={account} onChange={(e) => { setAccount(e.target.value); setPage(1); }} aria-label="Account">
           <option value="">All accounts</option>{d?.accounts.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
         </select>
       </div>
@@ -132,6 +133,7 @@ function Ledger() {
           ))}
         </ul>
       )}
+      {d && <div className="border-t border-ink-line px-4"><Pager page={d.page} size={d.size} total={d.total} onPage={setPage} noun="entries" /></div>}
     </section>
   );
 }

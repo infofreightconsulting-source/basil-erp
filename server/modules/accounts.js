@@ -71,6 +71,13 @@ export async function postPending() {
         lines: [{ account: '2000', debit: v.amount }, { account: '1000', credit: v.amount }] });
       n++;
     }
+    // Performance bonuses approved in the pay review, paid by bank transfer.
+    for (const b of await many(`SELECT c.id, c.amount, c.approved_at, c.cycle, s.name FROM salary_changes c JOIN staff s ON s.id=c.staff_id
+                                 WHERE c.kind='bonus' AND NOT EXISTS (SELECT 1 FROM journals j WHERE j.source_id='bonus:' || c.id) LIMIT 500`)) {
+      await post({ at: b.approved_at, kind: 'salary', reference: b.cycle, narration: `Performance bonus — ${b.name}`, sourceId: `bonus:${b.id}`,
+        lines: [{ account: '5000', debit: b.amount }, { account: '1000', credit: b.amount }] });
+      n++;
+    }
     // Stores issued to wards are consumed.
     for (const i of await many(`SELECT i.id, i.issued_at, COALESCE(w.name, d.name) AS place, COALESCE(sum(l.issued_qty * s.price),0)::int AS value
                                   FROM indents i LEFT JOIN wards w ON w.id=i.ward_id LEFT JOIN departments d ON d.id=i.department_id
@@ -131,6 +138,7 @@ router.get('/overview', wrap(async (req, res) => {
 router.get('/ledger', wrap(async (req, res) => {
   await postPending();
   const account = String(req.query.account || '');
+  const page = Math.max(1, Number(req.query.page) || 1);
   const params = [];
   let where = '';
   if (account) { params.push(account); where = `WHERE EXISTS (SELECT 1 FROM journal_lines x WHERE x.journal_id=j.id AND x.account_code=$1)`; }
@@ -138,8 +146,9 @@ router.get('/ledger', wrap(async (req, res) => {
     `SELECT j.id, j.at, j.kind, j.reference, j.narration, j.posted_by,
             json_agg(json_build_object('account', l.account_code, 'name', a.name, 'debit', l.debit, 'credit', l.credit) ORDER BY l.debit DESC) AS lines
        FROM journals j JOIN journal_lines l ON l.journal_id=j.id JOIN accounts a ON a.code=l.account_code
-       ${where} GROUP BY j.id ORDER BY j.at DESC, j.id DESC LIMIT 80`, params);
-  res.json({ rows, accounts: await many(`SELECT code, name FROM accounts ORDER BY sort`) });
+       ${where} GROUP BY j.id ORDER BY j.at DESC, j.id DESC LIMIT 25 OFFSET ${(page - 1) * 25}`, params);
+  const total = (await one(`SELECT count(*)::int AS n FROM journals j ${where}`, params)).n;
+  res.json({ rows, total, page, size: 25, accounts: await many(`SELECT code, name FROM accounts ORDER BY sort`) });
 }));
 
 router.get('/trial-balance', wrap(async (req, res) => {

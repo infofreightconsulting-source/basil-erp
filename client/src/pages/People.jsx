@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Sparkles } from 'lucide-react';
 import { api } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import { useAutoRefresh } from '../components/live.js';
-import { PageHead, Loading, ErrorState, Empty, Modal, Field, KpiCard } from '../components/Bits.jsx';
+import { PageHead, Loading, ErrorState, Empty, Modal, Field, KpiCard, Pager } from '../components/Bits.jsx';
 import { fmtNum, date, ago } from '../util.js';
 
 const STATUS = { present: 'Present', late: 'Late', absent: 'Absent', leave: 'On leave', off: 'Weekly off' };
@@ -124,13 +124,16 @@ function Leave() {
 
 function Directory() {
   const [q, setQ] = useState('');
-  const [rows, setRows] = useState(null);
-  const load = () => api(`/hr/people?q=${encodeURIComponent(q)}`).then(setRows).catch(() => {});
-  useAutoRefresh(load, 120000, []);
+  const [page, setPage] = useState(1);
+  const [d, setD] = useState(null);
+  const rows = d?.rows;
+  const load = (pg = page) => api(`/hr/people?q=${encodeURIComponent(q)}&page=${pg}`).then(setD).catch(() => {});
+  useAutoRefresh(() => load(), 120000, []);
+  useEffect(() => { const t = setTimeout(() => { setPage(1); load(1); }, 300); return () => clearTimeout(t); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="card overflow-hidden">
       <div className="border-b border-ink-line px-5 py-3">
-        <form onSubmit={(e) => { e.preventDefault(); load(); }} className="relative max-w-md"><Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" /><input className="input pl-8" placeholder="Search by name, employee code, designation or department" value={q} onChange={(e) => setQ(e.target.value)} /></form>
+        <form onSubmit={(e) => { e.preventDefault(); load(1); }} className="relative max-w-md"><Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" /><input className="input pl-8" placeholder="Search by name, employee code, designation or department" value={q} onChange={(e) => setQ(e.target.value)} /></form>
       </div>
       {!rows ? <Loading rows={5} /> : rows.length === 0 ? <Empty>No one matches.</Empty> : (
         <div className="overflow-x-auto">
@@ -153,6 +156,7 @@ function Directory() {
           </table>
         </div>
       )}
+      {d && <div className="border-t border-ink-line px-4"><Pager page={d.page} size={d.size} total={d.total} onPage={(p) => { setPage(p); load(p); }} noun="staff" /></div>}
     </section>
   );
 }

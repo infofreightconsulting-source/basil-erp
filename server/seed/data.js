@@ -96,11 +96,11 @@ export const OT_ROOMS = [
 
 // Modules a role can open. A module appears in the app only once it is fully built.
 export const ROLES = [
-  ['admin', 'System Administrator', ['home', 'command', 'briefing', 'alerts', 'patients', 'desk', 'pharmacy', 'access', 'audit', 'users', 'journey', 'radiology', 'stores', 'hr', 'accounts']],
-  ['ceo', 'Chief Executive Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey']],
-  ['cfo', 'Chief Financial Officer', ['home', 'command', 'briefing', 'alerts', 'journey', 'accounts']],
-  ['coo', 'Chief Operating Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey', 'stores', 'hr']],
-  ['md', 'Medical Director', ['home', 'command', 'briefing', 'alerts', 'patients', 'journey']],
+  ['admin', 'System Administrator', ['home', 'command', 'briefing', 'alerts', 'patients', 'desk', 'pharmacy', 'access', 'audit', 'users', 'journey', 'radiology', 'stores', 'hr', 'accounts', 'doctors', 'finance', 'pay']],
+  ['ceo', 'Chief Executive Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey', 'doctors', 'finance']],
+  ['cfo', 'Chief Financial Officer', ['home', 'command', 'briefing', 'alerts', 'journey', 'accounts', 'finance', 'pay']],
+  ['coo', 'Chief Operating Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey', 'stores', 'hr', 'doctors']],
+  ['md', 'Medical Director', ['home', 'command', 'briefing', 'alerts', 'patients', 'journey', 'doctors']],
   ['cio', 'Chief Information Officer', ['home', 'command', 'alerts', 'access', 'audit', 'users', 'journey']],
   ['doctor', 'Doctor', ['home', 'alerts', 'patients', 'orders', 'vitals', 'clinic', 'journey']],
   ['nurse', 'Nurse', ['home', 'alerts', 'patients', 'vitals', 'journey']],
@@ -113,7 +113,7 @@ export const ROLES = [
   ['admin_staff', 'Administrative Staff', []],
   ['radiologist', 'Radiologist', ['home', 'alerts', 'radiology', 'patients']],
   ['stores', 'Stores and Purchase', ['home', 'alerts', 'stores']],
-  ['hr', 'Human Resources', ['home', 'alerts', 'hr']],
+  ['hr', 'Human Resources', ['home', 'alerts', 'hr', 'pay']],
   ['accounts', 'Accounts', ['home', 'alerts', 'accounts']],
 ];
 

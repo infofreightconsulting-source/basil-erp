@@ -67,17 +67,20 @@ router.get('/', requireModule('alerts'), wrap(async (req, res) => {
   const tabParams = [...params];
   if (status !== 'all') { params.push(status); conds.push(`a.status=$${params.length}`); }
   const sort = SORTS[req.query.sort] || SORTS.urgent;
+  const size = Math.min(100, Math.max(5, Number(req.query.size) || 20));
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const total = (await one(`SELECT count(*)::int AS n ${FROM} WHERE ${conds.join(' AND ')}`, params)).n;
   const rows = await many(
     `SELECT a.*, p.name AS patient_name, p.uhid, p.gender, date_part('year', age(p.dob))::int AS age,
             s.name AS route_staff_name, d.name AS department, doc.name AS doctor_name, b.code AS bed, w.name AS ward
-     ${FROM} WHERE ${conds.join(' AND ')} ORDER BY ${sort} LIMIT 300`, params,
+     ${FROM} WHERE ${conds.join(' AND ')} ORDER BY ${sort} LIMIT ${size} OFFSET ${(page - 1) * size}`, params,
   );
   const tabs = await many(`SELECT a.status, count(*)::int AS n ${FROM} WHERE ${filters(req, []).join(' AND ')} GROUP BY a.status`, tabParams);
   const sParams = [];
   const severities = await many(
     `SELECT a.severity, count(*)::int AS n FROM alerts a WHERE a.status='open' AND ${visibility(req.user, sParams)} GROUP BY a.severity`, sParams,
   );
-  res.json({ alerts: rows, tabs, counts: severities, updated: new Date() });
+  res.json({ alerts: rows, total, page, size, tabs, counts: severities, updated: new Date() });
 }));
 
 // Counts for the notification bell: open alerts only, as this person is allowed to see them.

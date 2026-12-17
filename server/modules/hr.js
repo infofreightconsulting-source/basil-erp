@@ -32,11 +32,11 @@ export async function markAttendance() {
      SELECT p.staff_id, $1::date, p.shift,
             CASE WHEN EXISTS (SELECT 1 FROM leave_requests l WHERE l.staff_id=p.staff_id AND l.status='approved' AND $1::date BETWEEN l.from_day AND l.to_day) THEN 'leave'
                  WHEN (p.staff_id + extract(doy FROM $1::date)::int) % 7 = 0 THEN 'off'
-                 WHEN (p.staff_id * 31 + extract(doy FROM $1::date)::int * 17) % 100 < 3 THEN 'absent'
-                 WHEN (p.staff_id * 13 + extract(doy FROM $1::date)::int * 7) % 100 < 6 THEN 'late'
+                 WHEN (p.staff_id * 31 + extract(doy FROM $1::date)::int * 17) % 100 < 1 + (p.staff_id * 7) % 9 THEN 'absent'
+                 WHEN (p.staff_id * 13 + extract(doy FROM $1::date)::int * 7) % 100 < 1 + (p.staff_id * 11) % 13 THEN 'late'
                  ELSE 'present' END,
             ($1::date + make_interval(hours => sh.h, mins => (p.staff_id % 9) - 6
-               + CASE WHEN (p.staff_id * 13 + extract(doy FROM $1::date)::int * 7) % 100 < 6 THEN 30 ELSE 0 END)) AT TIME ZONE 'Asia/Kolkata'
+               + CASE WHEN (p.staff_id * 13 + extract(doy FROM $1::date)::int * 7) % 100 < 1 + (p.staff_id * 11) % 13 THEN 30 ELSE 0 END)) AT TIME ZONE 'Asia/Kolkata'
        FROM hr_profiles p JOIN staff s ON s.id=p.staff_id AND s.active
        JOIN (VALUES ('morning',7),('evening',14),('night',21),('general',9)) AS sh(name, h) ON sh.name=p.shift
       WHERE p.shift = ANY($2)
@@ -138,6 +138,7 @@ router.post('/leave/:id/decide', wrap(async (req, res) => {
 
 router.get('/people', wrap(async (req, res) => {
   const term = String(req.query.q || '').trim();
+  const page = Math.max(1, Number(req.query.page) || 1);
   const params = [istDateStr()];
   let where = 's.active';
   if (term) { params.push(`%${term}%`); where += ` AND (s.name ILIKE $2 OR s.emp_code ILIKE $2 OR s.designation ILIKE $2 OR d.name ILIKE $2)`; }
@@ -147,8 +148,9 @@ router.get('/people', wrap(async (req, res) => {
             (SELECT round(100.0 * count(*) FILTER (WHERE status IN ('present','late')) / NULLIF(count(*) FILTER (WHERE status <> 'off'),0))
                FROM attendance a WHERE a.staff_id=s.id AND a.day > $1::date - 30)::int AS attendance_pct
        FROM staff s LEFT JOIN departments d ON d.id=s.department_id LEFT JOIN hr_profiles p ON p.staff_id=s.id LEFT JOIN wards w ON w.id=p.ward_id
-      WHERE ${where} ORDER BY s.name LIMIT 60`, params);
-  res.json(rows);
+      WHERE ${where} ORDER BY s.name LIMIT 25 OFFSET ${(page - 1) * 25}`, params);
+  const total = (await one(`SELECT count(*)::int AS n FROM staff s LEFT JOIN departments d ON d.id=s.department_id WHERE $1::date IS NOT NULL AND ${where}`, params)).n;
+  res.json({ rows, total, page, size: 25 });
 }));
 
 export default router;

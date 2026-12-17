@@ -29,6 +29,9 @@ import Radiology from './pages/Radiology.jsx';
 import Stores from './pages/Stores.jsx';
 import People from './pages/People.jsx';
 import Accounts from './pages/Accounts.jsx';
+import Doctors, { DoctorDetail } from './pages/Doctors.jsx';
+import Finance from './pages/Finance.jsx';
+import Pay from './pages/Pay.jsx';
 
 function Guard({ module, children }) {
   const { me } = useAuth();
@@ -74,6 +77,10 @@ function App() {
         <Route path="/stores" element={<Guard module="stores"><Stores /></Guard>} />
         <Route path="/people" element={<Guard module="hr"><People /></Guard>} />
         <Route path="/accounts" element={<Guard module="accounts"><Accounts /></Guard>} />
+        <Route path="/doctors" element={<Guard module="doctors"><Doctors /></Guard>} />
+        <Route path="/doctors/:id" element={<Guard module="doctors"><DoctorDetail /></Guard>} />
+        <Route path="/finance" element={<Guard module="finance"><Finance /></Guard>} />
+        <Route path="/pay" element={<Guard module="pay"><Pay /></Guard>} />
         <Route path="/access" element={<Guard module="access"><Access /></Guard>} />
         <Route path="/audit" element={<Guard module="audit"><Audit /></Guard>} />
         <Route path="/notifications" element={<Notifications />} />
