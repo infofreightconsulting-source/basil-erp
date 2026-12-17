@@ -35,7 +35,7 @@ export function useData(fn, deps = [], { every = 0 } = {}) {
 export function Top({ title, back = true, right = null }) {
   const nav = useNavigate();
   return (
-    <header className="sticky top-0 z-20 flex h-12 items-center gap-1 border-b border-ink-line bg-white/90 px-2 backdrop-blur">
+    <header className="sticky top-0 z-20 flex h-12 items-center gap-1 border-b border-ink-line bg-white/90 px-2 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:px-0">
       {back ? <button onClick={() => (window.history.length > 1 ? nav(-1) : nav('/app'))} className="flex h-9 w-9 items-center justify-center rounded-lg text-brand-600 hover:bg-surface-hover" aria-label="Back"><ChevronLeft className="h-6 w-6" /></button> : <span className="w-2" />}
       <h1 className="flex-1 truncate text-[17px] font-semibold">{title}</h1>
       {right}
@@ -60,8 +60,8 @@ export const Err = ({ error }) => <p className="p-4 text-[14px] text-sev-critica
 export function Sheet({ open, onClose, title, children }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30" onClick={onClose} role="presentation">
-      <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 pb-8" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 lg:items-center" onClick={onClose} role="presentation">
+      <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 lg:mb-[6vh] lg:rounded-3xl" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-ink-line" />
         <h2 className="mb-4 text-[19px] font-semibold">{title}</h2>
         {children}

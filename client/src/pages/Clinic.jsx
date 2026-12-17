@@ -57,13 +57,14 @@ export default function Clinic() {
             {s.waiting.length === 0 ? <Empty>Nobody waiting.</Empty> : (
               <ul className="divide-y divide-ink-line">
                 {s.waiting.map((w) => {
-                  const [label, tone] = w.status === 'booked' && w.onTheWay ? ['On the way', 'text-brand-600'] : STAGE[w.status];
+                  const [label, tone] = w.status === 'booked' && w.lateMinutes ? [`Running ${w.lateMinutes} min late`, 'text-sev-high'] : w.status === 'booked' && w.onTheWay ? ['On the way', 'text-brand-600'] : STAGE[w.status];
                   return (
                     <li key={w.id} className="flex items-center gap-4 px-5 py-3">
                       <span className="w-10 text-center text-[18px] font-semibold num">{w.token}</span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[14px] font-medium">{w.name}</p>
                         <p className="text-[12.5px] text-ink-soft">{w.uhid} · expected {w.estTime}</p>
+                        {w.reason && <p className="text-[12.5px] text-ink-soft">Reason: {w.reason}</p>}
                       </div>
                       <span className={`flex items-center gap-1.5 text-[13px] font-medium ${tone}`}>
                         {w.status === 'waiting' ? <UserCheck className="h-4 w-4" /> : w.onTheWay ? <Navigation className="h-4 w-4" /> : <Clock className="h-4 w-4" />}{label}

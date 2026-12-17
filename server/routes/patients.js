@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { criticalWordIn } from '../modules/radiology.js';
 import { one, many } from '../db.js';
+import { emitEvent } from '../events.js';
 import { requireModule, wrap } from '../auth.js';
 import { audit } from '../audit.js';
 import { permissionsFor } from './care.js';
@@ -59,7 +60,7 @@ router.get('/:id', requireModule('patients'), wrap(async (req, res) => {
   const id = Number(req.params.id);
   const p = await one(`SELECT p.*, date_part('year', age(p.dob))::int AS age FROM patients p WHERE p.id=$1`, [id]);
   if (!p) return res.status(404).json({ error: 'Patient not found' });
-  const [admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can, medicines, imaging] = await Promise.all([
+  const [admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can, medicines, imaging, requests] = await Promise.all([
     one(`SELECT a.*, d.name AS department, s.name AS doctor, b.code AS bed, w.name AS ward, w.kind AS ward_kind, bl.name AS building
            FROM admissions a JOIN departments d ON d.id=a.department_id JOIN staff s ON s.id=a.doctor_id
            LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id LEFT JOIN buildings bl ON bl.id=w.building_id
@@ -86,10 +87,28 @@ router.get('/:id', requireModule('patients'), wrap(async (req, res) => {
            WHERE m.patient_id=$1 ORDER BY (m.status='stopped'), m.ordered_at DESC LIMIT 40`, [id]),
     many(`SELECT o.id, c.name, o.priority, o.status, o.room, o.ordered_at, o.performed_at, o.reported_at, o.reported_by, o.findings, o.impression, o.critical
             FROM imaging_orders o JOIN imaging_catalogue c ON c.code=o.code WHERE o.patient_id=$1 ORDER BY o.ordered_at DESC LIMIT 20`, [id]),
+    many(`SELECT c.id, d.name AS department, c.note, c.status, c.created_at, c.decided_by, c.decided_at, c.decision_note, a.doctor_id
+            FROM consult_requests c JOIN departments d ON d.id=c.department_id JOIN admissions a ON a.id=c.admission_id WHERE c.patient_id=$1 ORDER BY c.created_at DESC LIMIT 10`, [id]),
   ]);
   await audit(req, 'patient.view', 'patient', id, { uhid: p.uhid });
   // Medicines and procedures are not recorded yet in this build; the report says so instead of guessing.
-  res.json({ patient: { ...p, phone: maskPhone(p.phone), abha: maskAbha(p.abha) }, admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can, medicines, imaging: imaging.map((o) => ({ ...o, critical: o.critical || (o.status === 'reported' && !!criticalWordIn(`${o.impression} ${o.findings}`)) })), treatments: [] });
+  res.json({ patient: { ...p, phone: maskPhone(p.phone), abha: maskAbha(p.abha) }, admission, admissions, visits, labs, vitals, alerts, er, orders, notes, can, medicines, requests: requests.map(({ doctor_id: docId, ...r }) => ({ ...r, canAnswer: r.status === 'requested' && (['md', 'admin'].includes(req.user.role) || (req.user.role === 'doctor' && req.user.staffId === docId)) })), imaging: imaging.map((o) => ({ ...o, critical: o.critical || (o.status === 'reported' && !!criticalWordIn(`${o.impression} ${o.findings}`)) })), treatments: [] });
 }));
 
 export default router;
+
+// The treating doctor (or the medical director) answers a family's request for another specialist's opinion.
+router.post('/:id/requests/:rid', requireModule('patients'), wrap(async (req, res) => {
+  const pid = Number(req.params.id);
+  const r = await one(`SELECT c.*, a.doctor_id FROM consult_requests c JOIN admissions a ON a.id=c.admission_id WHERE c.id=$1 AND c.patient_id=$2`, [Number(req.params.rid), pid]);
+  if (!r) return res.status(404).json({ error: 'Request not found' });
+  if (!(req.user.role === 'md' || req.user.role === 'admin' || (req.user.role === 'doctor' && req.user.staffId === r.doctor_id))) return res.status(403).json({ error: 'Only the treating doctor can answer this request' });
+  if (r.status !== 'requested') return res.status(409).json({ error: 'This request has already been answered' });
+  const accept = req.body?.decision === 'accept';
+  const note = String(req.body?.note || '').trim().slice(0, 300) || null;
+  await one(`UPDATE consult_requests SET status=$2, decided_by=$3, decided_at=now(), decision_note=$4 WHERE id=$1 RETURNING id`, [r.id, accept ? 'accepted' : 'declined', req.user.name, note]);
+  await audit(req, accept ? 'ip.consult_accept' : 'ip.consult_decline', 'consult_request', r.id, { outcome: 'saved' });
+  const dep = await one('SELECT name FROM departments WHERE id=$1', [r.department_id]);
+  await emitEvent({ type: 'ip.consult_decided', module: 'Inpatient', summary: `${req.user.name} ${accept ? 'arranged' : 'declined'} a ${dep.name} opinion requested by the family`, entity: 'consult_request', entityId: r.id, patientId: pid });
+  res.json({ ok: true });
+}));

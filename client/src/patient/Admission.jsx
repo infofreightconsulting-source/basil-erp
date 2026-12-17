@@ -1,5 +1,5 @@
-import { useParams } from 'react-router-dom';
-import { Check, BedDouble, Stethoscope, ShieldCheck } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { Check, BedDouble, Stethoscope, ShieldCheck, UserPlus, Clock } from 'lucide-react';
 import { papi } from './papi.js';
 import { Top, Section, Card, Loading, Err, money, when, useData } from './ui.jsx';
 
@@ -13,7 +13,7 @@ export default function Admission() {
   return (
     <div>
       <Top title="Hospital stay" />
-      <div className="space-y-5 px-4 pt-4">
+      <div className="space-y-5 px-4 pt-4 lg:px-0">
         <Card>
           <div className="flex items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><BedDouble className="h-5 w-5" /></span>
@@ -42,6 +42,28 @@ export default function Admission() {
           </Card>
         </Section>
 
+        <Section title="Another specialist">
+          <Card className="space-y-3">
+            {a.requests.length ? a.requests.map((r) => (
+              <div key={r.id} className="flex items-start justify-between gap-3 text-[14px]">
+                <span><span className="block font-medium">{r.department}</span><span className="text-[12.5px] text-ink-soft">{r.status === 'requested' ? `Asked ${when(r.created_at)} · waiting for the treating doctor` : `${r.decided_by}: ${r.decision_note || (r.status === 'accepted' ? 'arranged' : 'not needed now')}`}</span></span>
+                <span className={`chip ${r.status === 'accepted' ? 'bg-[#EAF6EC] text-sev-ok' : 'bg-surface-side text-ink-soft'}`}>{r.status === 'requested' ? 'Waiting' : r.status === 'accepted' ? 'Arranged' : 'Declined'}</span>
+              </div>
+            )) : <p className="text-[14px] text-ink-soft">Want another doctor’s opinion? The request goes to {a.doctor}, who arranges a bedside visit.</p>}
+            {a.status === 'admitted' && <Link to={`/app/book?for=${a.patientId}`} className="flex h-10 items-center justify-center gap-2 rounded-xl border border-ink-line text-[14px] font-medium"><UserPlus className="h-4 w-4" />Ask for a specialist</Link>}
+          </Card>
+        </Section>
+
+        {a.updates.length > 0 && (
+          <Section title="Care updates">
+            <Card className="space-y-3">
+              {a.updates.map((u, i) => (
+                <div key={i} className="text-[14px]"><p className="font-medium">{u.title}</p><p className="text-ink-soft">{u.body}</p><p className="text-[12px] text-ink-faint">{when(u.created_at)}</p></div>
+              ))}
+            </Card>
+          </Section>
+        )}
+
         <Section title="Bill">
           <Card>
             {a.bill ? (
@@ -51,6 +73,10 @@ export default function Admission() {
             ) : <p className="text-[15px] text-ink-soft">The bill will appear here.</p>}
             {a.payer !== 'cash' && a.insurer && <p className="mt-2 flex items-center gap-2 text-[13.5px] text-ink-soft"><ShieldCheck className="h-4 w-4" />Covered by {a.insurer}. The hospital’s insurance desk handles the approval.</p>}
           </Card>
+        </Section>
+
+        <Section title="Visiting">
+          <Card><p className="flex gap-2 text-[14px] text-ink-soft"><Clock className="mt-0.5 h-4 w-4 shrink-0" />{a.visiting}</p></Card>
         </Section>
       </div>
     </div>

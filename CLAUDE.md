@@ -15,6 +15,8 @@ Product: AI-first hospital ERP for large hospitals, by PGSN Soft Tech Private Li
 ## The patient app
 - `/app` is the patient's side (separate patient login by phone + OTP, `server/routes/patientApp.js`, tokens signed with `config.patientSecret` so they cannot open staff APIs). `/display` is the waiting-hall screen (token numbers only, no names).
 - Patients get messages only from events: `server/patient/flow.js` maps each event to a patient message (`sendToPatient`). Add a new patient message there, never from a route.
+- An admitted patient cannot book an OP token; families ask for another specialist through `consult_requests`, answered by the treating doctor (or md/admin) in PatientDetail.
+- Booking times are windows that allow travel plus a 10-minute check-in; never promise an exact time.
 - The demo autopilot (vitals, call, finish, pharmacy packing) runs only in DEMO_MODE; real staff actions always come first.
 - `server/patient/story.js` plays the 8-step story (book → monitoring) for the demo family from the journey screen. Every step it takes is a normal event; it only fills in what no person did.
 

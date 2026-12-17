@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { FlaskConical, Pill, Receipt, Stethoscope, ScanLine } from 'lucide-react';
 import { papi } from './papi.js';
@@ -11,10 +12,13 @@ export default function Records() {
   const id = Number(pid) || me.members[0]?.id;
   const person = me.members.find((m) => m.id === id);
   const { data, error } = useData(() => papi(`/records/${id}`), [id]);
+  const [tab, setTab] = useState('reports');
+  const TABS = [['reports', 'Reports', data?.results.length], ['scans', 'Scans', data?.scans?.length], ['meds', 'Medicines', data?.meds.length], ['visits', 'Visits', data?.visits.length], ['bills', 'Bills', data?.bills.length]];
+  const show = (k) => tab === k;
   return (
     <div>
       <Top title="Reports and bills" back={!!pid} />
-      <div className="space-y-5 px-4 pt-4">
+      <div className="space-y-5 px-4 pt-4 lg:px-0">
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4">
           {me.members.map((m) => (
             <button key={m.id} onClick={() => nav(`/app/records/${m.id}`, { replace: true })} aria-pressed={m.id === id}
@@ -24,7 +28,15 @@ export default function Records() {
         {error ? <Err error={error} /> : !data ? <Loading /> : (
           <>
             <p className="px-1 text-[13px] text-ink-soft">{person?.name} · {person?.uhid}</p>
-            <Section title="Reports">
+            <div className="-mx-4 flex gap-1 overflow-x-auto border-b border-ink-line px-4 lg:mx-0 lg:px-0" role="tablist" aria-label="Record type">
+              {TABS.map(([k, l, n]) => (
+                <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                  className={`-mb-px shrink-0 border-b-2 px-3 pb-2 pt-1 text-[14px] font-medium ${tab === k ? 'border-brand-600 text-ink' : 'border-transparent text-ink-soft'}`}>
+                  {l}{n ? <span className="ml-1 text-[12px] text-ink-faint">{n}</span> : null}
+                </button>
+              ))}
+            </div>
+            {show('reports') && <Section title="">
               {data.results.length ? (
                 <div className="divide-y divide-ink-line rounded-2xl border border-ink-line bg-white">
                   {data.results.map((r) => (
@@ -36,9 +48,9 @@ export default function Records() {
                   ))}
                 </div>
               ) : <p className="px-1 text-[14px] text-ink-soft">No reports yet.</p>}
-            </Section>
-            {data.scans?.length > 0 && (
-              <Section title="Scans">
+            </Section>}
+            {show('scans') && (!data.scans?.length ? <p className="px-1 text-[14px] text-ink-soft">No scans yet.</p> : (
+              <Section title="">
                 <div className="divide-y divide-ink-line rounded-2xl border border-ink-line bg-white">
                   {data.scans.map((o) => (
                     <div key={o.id} className="flex items-start gap-3 px-4 py-3">
@@ -50,8 +62,8 @@ export default function Records() {
                   ))}
                 </div>
               </Section>
-            )}
-            <Section title="Medicines prescribed">
+            ))}
+            {show('meds') && <Section title="">
               {data.meds.length ? (
                 <div className="divide-y divide-ink-line rounded-2xl border border-ink-line bg-white">
                   {data.meds.map((m) => (
@@ -63,8 +75,8 @@ export default function Records() {
                   ))}
                 </div>
               ) : <p className="px-1 text-[14px] text-ink-soft">No medicines yet.</p>}
-            </Section>
-            <Section title="Visits">
+            </Section>}
+            {show('visits') && <Section title="">
               <div className="divide-y divide-ink-line rounded-2xl border border-ink-line bg-white">
                 {data.visits.map((v) => (
                   <div key={v.id} className="flex items-center gap-3 px-4 py-3">
@@ -74,8 +86,8 @@ export default function Records() {
                 ))}
                 {!data.visits.length && <p className="px-4 py-3 text-[14px] text-ink-soft">No visits yet.</p>}
               </div>
-            </Section>
-            <Section title="Bills">
+            </Section>}
+            {show('bills') && <Section title="">
               <div className="divide-y divide-ink-line rounded-2xl border border-ink-line bg-white">
                 {data.bills.map((b) => (
                   <div key={b.id} className="flex items-center gap-3 px-4 py-3">
@@ -86,7 +98,7 @@ export default function Records() {
                 ))}
                 {!data.bills.length && <p className="px-4 py-3 text-[14px] text-ink-soft">No bills yet.</p>}
               </div>
-            </Section>
+            </Section>}
           </>
         )}
       </div>

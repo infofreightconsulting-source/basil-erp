@@ -199,6 +199,25 @@ export function makeRules({ one, many, users }) {
         userId: u.id, category: 'lab', priority: 'medium', group: ['labs', item], groupKeyExtra: `p${r.pid}`, linkModule: 'patients', at: ev.created_at,
       }));
     },
+    async 'ip.consult_requested'(ev) {
+      const r = await one(`SELECT c.id, c.note, a.doctor_id, p.id AS pid, p.name, d.name AS dept FROM consult_requests c JOIN admissions a ON a.id=c.admission_id
+                             JOIN patients p ON p.id=c.patient_id JOIN departments d ON d.id=c.department_id WHERE c.id=$1`, [ev.entity_id]);
+      if (!r) return [];
+      return byStaff(r.doctor_id).filter((u) => u.role === 'doctor').map((u) => ({
+        userId: u.id, category: 'adt', priority: 'medium', title: `Family asks for a ${r.dept} opinion — ${r.name}`,
+        body: r.note || 'Requested from the patient app.', link: `/patients/${r.pid}`, linkModule: 'patients',
+        patientId: r.pid, entity: 'consult_request', entityId: r.id, dedupeKey: `consult:${r.id}`, at: ev.created_at,
+      }));
+    },
+    async 'op.running_late'(ev) {
+      const v = await one(`SELECT v.token_no, p.name, s.name AS doctor FROM op_visits v JOIN patients p ON p.id=v.patient_id JOIN staff s ON s.id=v.doctor_id WHERE v.id=$1`, [ev.entity_id]);
+      if (!v) return [];
+      return byRole('reception').map((u) => ({
+        userId: u.id, category: 'appointment', priority: 'info', title: `Running late: ${v.name}, token ${v.token_no}`,
+        body: `${v.doctor} · about ${ev.payload?.minutes} minutes late`, link: '/desk?tab=app', linkModule: 'desk',
+        entity: 'op_visit', entityId: ev.entity_id, dedupeKey: `late:${ev.entity_id}`, at: ev.created_at,
+      }));
+    },
     async 'op.checkin'(ev) {
       const v = await one(
         `SELECT v.doctor_id, v.token_no, p.id AS pid, p.name, d.name AS dept FROM op_visits v JOIN patients p ON p.id=v.patient_id JOIN departments d ON d.id=v.department_id WHERE v.id=$1`, [ev.entity_id],

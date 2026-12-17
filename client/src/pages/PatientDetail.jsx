@@ -325,6 +325,14 @@ export default function PatientDetail() {
           </ul>
         </section>
       )}
+      {(d.requests || []).length > 0 && (
+        <section className="card overflow-hidden">
+          <h2 className="border-b border-ink-line px-4 py-3 h-section sm:px-5">Family requests for another specialist</h2>
+          <ul className="divide-y divide-ink-line">
+            {d.requests.map((r) => <ConsultRequest key={r.id} r={r} patientId={p.id} onDone={done} />)}
+          </ul>
+        </section>
+      )}
       {(d.imaging || []).length > 0 && (
         <section className="card overflow-hidden">
           <h2 className="border-b border-ink-line px-4 py-3 h-section sm:px-5">Scans</h2>
@@ -394,5 +402,32 @@ export default function PatientDetail() {
       {dialog === 'note' && <AddNote patientId={p.id} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog === 'discharge' && a && <PlanDischarge admission={a} onClose={() => setDialog(null)} onSaved={done} />}
     </div>
+  );
+}
+
+// A family asked (from the patient app) for another specialist's opinion; the treating doctor answers and the family is told.
+function ConsultRequest({ r, patientId, onDone }) {
+  const toast = useToast();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const answer = async (decision) => {
+    setBusy(true);
+    try { await api(`/patients/${patientId}/requests/${r.id}`, { method: 'POST', body: { decision, note } }); toast(decision === 'accept' ? 'Family told the opinion is arranged' : 'Family told it is not needed now'); onDone(); }
+    catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <li className="space-y-2 px-4 py-3 text-[13px] sm:px-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span><span className="font-medium">{r.department}</span>{r.note && <span className="text-ink-soft"> · “{r.note}”</span>}</span>
+        <span className="text-[12.5px] text-ink-soft">{r.status === 'requested' ? `Asked ${ago(r.created_at)} via the patient app` : `${r.status === 'accepted' ? 'Arranged' : 'Declined'} by ${r.decided_by} · ${ago(r.decided_at)}${r.decision_note ? ` · ${r.decision_note}` : ''}`}</span>
+      </div>
+      {r.canAnswer && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input h-8 min-w-[220px] flex-1" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Message to the family (optional)" aria-label="Message to the family" />
+          <button className="btn btn-primary" disabled={busy} onClick={() => answer('accept')}>Arrange</button>
+          <button className="btn btn-line" disabled={busy} onClick={() => answer('decline')}>Not needed</button>
+        </div>
+      )}
+    </li>
   );
 }

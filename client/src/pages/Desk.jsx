@@ -382,7 +382,7 @@ function AppBookings() {
   };
   if (err && !d) return <ErrorState message={err} onRetry={load} />;
   if (!d) return <Loading rows={4} />;
-  const TONE = { Booked: 'text-ink-soft', 'On the way': 'text-brand-600', Arrived: 'text-sev-ok', 'With the doctor': 'text-ink', Done: 'text-ink-faint' };
+  const TONE = { Booked: 'text-ink-soft', 'Running late': 'text-sev-high', 'On the way': 'text-brand-600', Arrived: 'text-sev-ok', 'With the doctor': 'text-ink', Done: 'text-ink-faint' };
   return (
     <section className="card overflow-hidden">
       <div className="grid grid-cols-2 gap-3 border-b border-ink-line px-5 py-4 sm:grid-cols-5">
@@ -399,7 +399,7 @@ function AppBookings() {
                 <Link className="text-[14px] font-medium text-ink hover:underline" to={`/patients/${r.patient_id}`} state={{ from: '/desk?tab=app' }}>{r.name}</Link>
                 <p className="text-[12.5px] text-ink-soft">{r.uhid} · {r.doctor}, {r.department}</p>
               </div>
-              <span className={`text-[13px] font-medium ${TONE[r.stage]}`}>{r.stage}</span>
+              <span className={`text-[13px] font-medium ${TONE[r.stage]}`}>{r.stage}{r.late_minutes ? ` (about ${r.late_minutes} min)` : ''}</span>
               {r.status === 'booked' && <button className="btn btn-line" disabled={busy === r.id} onClick={() => checkin(r)}>Check in</button>}
             </li>
           ))}

@@ -78,6 +78,12 @@ const members = (aid) => many(
   `SELECT p.id, p.name, p.uhid, p.gender, p.dob, p.phone, p.payer, p.insurer, m.relation
      FROM account_members m JOIN patients p ON p.id=m.patient_id WHERE m.account_id=$1 ORDER BY (m.relation='Self') DESC, m.added_at`, [aid]);
 const isMember = async (aid, patientId) => !!(await one('SELECT 1 FROM account_members WHERE account_id=$1 AND patient_id=$2', [aid, patientId]));
+// "3:40–3:55 pm": a 15-minute window, written short so it fits a phone.
+const span = (from) => {
+  const a = hm(from); const b = hm(new Date(from.getTime() + 15 * 60000));
+  const [ta, sa] = a.split(' '); const [, sb] = b.split(' ');
+  return sa === sb ? `${ta}–${b}` : `${a}–${b}`;
+};
 const myVisit = (aid, id) => one(
   `SELECT v.*, v.visit_date::text AS vdate, p.name AS patient_name, p.uhid FROM op_visits v JOIN patients p ON p.id=v.patient_id
     WHERE v.id=$1 AND v.source='app' AND (v.account_id=$2 OR v.patient_id IN (SELECT patient_id FROM account_members WHERE account_id=$2))`, [id, aid]);
@@ -105,9 +111,11 @@ router.get('/me', wrap(async (req, res) => {
   const hospital = await one('SELECT name, city FROM hospital');
   res.json({
     account: { ...acct, phoneMasked: acct.phone.replace(/^(\d{2})\d{5}/, '$1•••••') },
-    members: mem.map((m) => ({ id: m.id, name: m.name, uhid: m.uhid, relation: m.relation, gender: m.gender, age: ageOf(m.dob), payer: m.payer, insurer: m.insurer })),
+    members: mem.map((m) => ({ id: m.id, name: m.name, uhid: m.uhid, relation: m.relation, gender: m.gender, age: ageOf(m.dob), payer: m.payer, insurer: m.insurer,
+      admission: admissions.find((a) => a.patient_id === m.id) || null })),
     linkable: linkable.map((p) => ({ id: p.id, name: p.name, uhid: p.uhid, age: ageOf(p.dob) })),
     visits, admissions, unread, hospital, demo: config.demo,
+    help: { ambulance: '108', emergency: '040 4000 0108', reception: '040 4000 0100', address: `${hospital?.name || 'Hospital'}, ${hospital?.city || ''}`, note: 'Demo numbers, except 108 (national ambulance).' },
   });
 }));
 
@@ -170,9 +178,10 @@ router.post('/members/link', wrap(async (req, res) => {
 // ---------- booking ----------
 router.get('/specialities', wrap(async (req, res) => {
   res.json(await many(
-    `SELECT d.id, d.name, d.opd_fee AS fee, b.name AS building, count(s.id)::int AS doctors
+    `SELECT d.id, d.name, d.opd_fee AS fee, b.name AS building, count(s.id)::int AS doctors,
+            (SELECT max(v.visit_at) FROM op_visits v WHERE v.department_id=d.id AND v.account_id=$1) AS last_visit
        FROM departments d JOIN buildings b ON b.id=d.building_id JOIN staff s ON s.department_id=d.id AND s.role_code='doctor' AND s.active
-      WHERE d.has_opd GROUP BY d.id, b.name ORDER BY d.name`));
+      WHERE d.has_opd GROUP BY d.id, b.name ORDER BY d.name`, [req.patient.aid]));
 }));
 
 router.get('/doctors', wrap(async (req, res) => {
@@ -181,14 +190,17 @@ router.get('/doctors', wrap(async (req, res) => {
   const off = Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${istDateStr()}T12:00:00Z`)) / 86400000);
   if (off < 0 || off > 7) return fail(res, 400, 'Choose a day in the next week');
   const docs = await many(
-    `SELECT s.id FROM staff s WHERE s.department_id=$1 AND s.role_code='doctor' AND s.active
-      ORDER BY (s.emp_code LIKE 'DEMO-%') DESC, s.name LIMIT 8`, [dept]);
+    `SELECT s.id, date_part('year', age(now(), s.joined_on))::int AS years,
+            EXISTS (SELECT 1 FROM op_visits v WHERE v.doctor_id=s.id AND v.patient_id IN (SELECT patient_id FROM account_members WHERE account_id=$2)) AS seen_before
+       FROM staff s WHERE s.department_id=$1 AND s.role_code='doctor' AND s.active
+      ORDER BY (s.emp_code LIKE 'DEMO-%') DESC, s.name LIMIT 8`, [dept, req.patient.aid]);
+  const travel = (await one('SELECT travel_minutes FROM patient_accounts WHERE id=$1', [req.patient.aid]))?.travel_minutes || 30;
   const sessions = sessionsOn(date);
   const counts = await many(
     `SELECT doctor_id, session, count(*)::int AS n FROM op_visits WHERE source='app' AND visit_date=$1 AND status <> 'cancelled' AND doctor_id = ANY($2::int[]) GROUP BY 1,2`,
     [date, docs.map((d) => d.id)]);
   const out = [];
-  for (const { id } of docs) {
+  for (const { id, years, seen_before: seenBefore } of docs) {
     const d = await doctorInfo(id);
     if (!d) continue;
     const room = roomFor(d);
@@ -199,16 +211,27 @@ router.get('/doctors', wrap(async (req, res) => {
         const works = worksSession(d.id, date, s.key);
         const open = works && s.endAt.getTime() - Date.now() > 20 * 60000 && booked < TOKENS_PER_SESSION;
         const est = new Date(Math.max(Date.now(), s.startAt.getTime()) + booked * (config.demo ? 3 : 10) * 60000);
-        return { key: s.key, label: s.label, demo: s.demo, start: hm(s.startAt), end: hm(s.endAt), works, open, left: TOKENS_PER_SESSION - booked, approx: hm(est) };
+        // Can the patient get here in time? Travel plus 10 minutes to check in, from now.
+        const earliest = Date.now() + (travel + 10) * 60000;
+        // Feasible when there is still session time left after the patient can arrive; the window starts no earlier than that.
+        const feasible = open && s.endAt.getTime() - 20 * 60000 > earliest;
+        const winFrom = new Date(Math.max(est.getTime(), earliest));
+        return { key: s.key, label: s.label, demo: s.demo, start: hm(s.startAt), end: hm(s.endAt), works, open, left: TOKENS_PER_SESSION - booked, approx: hm(est),
+          window: span(winFrom), feasible, tooSoon: open && !feasible };
       }),
     });
+    const last = out[out.length - 1];
+    last.years = years; last.seenBefore = seenBefore;
+    const sug = last.sessions.find((x) => x.open && x.feasible) || last.sessions.find((x) => x.open);
+    last.suggested = sug ? { key: sug.key, why: sug.feasible ? 'Earliest session you can reach in time' : 'Earliest open session' } : null;
   }
-  res.json({ date, doctors: out });
+  res.json({ date, travel, doctors: out });
 }));
 
 // One booking: token, paid bill and receipt, then the event that tells everyone. Used by the app and by the
 // demo story on the staff journey screen.
-export async function createBooking({ aid, pid, d, date, s, mode = 'upi', visitType = 'new', channel = 'app' }) {
+export async function createBooking({ aid, pid, d, date, s, mode = 'upi', visitType = 'new', channel = 'app', fee = null, reason = null, billId = null, fromId = null }) {
+  d = { ...d, fee: fee ?? d.fee };
   const p = await one('SELECT id, name, payer FROM patients WHERE id=$1', [pid]);
   const client = await pool.connect();
   let visit;
@@ -218,14 +241,17 @@ export async function createBooking({ aid, pid, d, date, s, mode = 'upi', visitT
     const n = (await client.query(`SELECT count(*)::int AS n, COALESCE(max(token_no),0)+1 AS t FROM op_visits WHERE source='app' AND doctor_id=$1 AND visit_date=$2 AND session=$3 AND status <> 'cancelled'`, [d.id, date, s.key])).rows[0];
     if (n.n >= TOKENS_PER_SESSION) throw Object.assign(new Error('That session just filled up. Choose another.'), { status: 409 });
     const ref = `BK${Date.now().toString(36).toUpperCase().slice(-6)}`;
-    const bill = (await client.query(`INSERT INTO bills (bill_no, patient_id, category, department_id, amount, paid, payer, created_at, status, created_by)
+    const bill = billId ? { id: billId } : (await client.query(`INSERT INTO bills (bill_no, patient_id, category, department_id, amount, paid, payer, created_at, status, created_by)
         VALUES ($1,$2,'op',$3,$4,$4,'cash',now(),'final',NULL) RETURNING id, bill_no`, [`APP${Date.now().toString(36).toUpperCase()}${crypto.randomInt(10, 99)}`, pid, d.department_id, d.fee])).rows[0];
-    await client.query(`INSERT INTO bill_items (bill_id, kind, label, qty, rate, amount) VALUES ($1,'consultation',$2,1,$3,$3)`, [bill.id, `Consultation — ${d.department} (${d.name})`, d.fee]);
-    await client.query(`INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES ($1,$2,$3,$4,0)`, [bill.id, d.fee, mode, `${mode.toUpperCase()}-${ref}`]);
+    if (!billId) {
+      await client.query(`INSERT INTO bill_items (bill_id, kind, label, qty, rate, amount) VALUES ($1,'consultation',$2,1,$3,$3)`, [bill.id, `Consultation — ${d.department} (${d.name})${visitType === 'followup' ? ', follow-up' : ''}`, d.fee]);
+      if (d.fee > 0) await client.query(`INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES ($1,$2,$3,$4,0)`, [bill.id, d.fee, mode, `${mode.toUpperCase()}-${ref}`]);
+    }
     visit = (await client.query(
-      `INSERT INTO op_visits (patient_id, department_id, doctor_id, visit_at, token_no, status, fee, source, account_id, visit_date, session, visit_type, booking_ref, bill_id, booked_at)
-       VALUES ($1,$2,$3,$4,$5,'booked',$6,'app',$7,$8,$9,$10,$11,$12,now()) RETURNING id, token_no`,
-      [pid, d.department_id, d.id, new Date(Math.max(s.startAt.getTime(), Date.now())), n.t, d.fee, aid, date, s.key, visitType, ref, bill.id])).rows[0];
+      `INSERT INTO op_visits (patient_id, department_id, doctor_id, visit_at, token_no, status, fee, source, account_id, visit_date, session, visit_type, booking_ref, bill_id, booked_at, reason, rescheduled_from)
+       VALUES ($1,$2,$3,$4,$5,'booked',$6,'app',$7,$8,$9,$10,$11,$12,now(),$13,$14) RETURNING id, token_no`,
+      [pid, d.department_id, d.id, new Date(Math.max(s.startAt.getTime(), Date.now())), n.t, d.fee, aid, date, s.key, visitType, ref, bill.id, reason, fromId])).rows[0];
+    if (fromId) await client.query(`UPDATE op_visits SET status='cancelled', rescheduled_to=$2 WHERE id=$1`, [fromId, visit.id]);
     await client.query('COMMIT');
   } catch (e) {
     await client.query('ROLLBACK');
@@ -233,6 +259,7 @@ export async function createBooking({ aid, pid, d, date, s, mode = 'upi', visitT
   } finally {
     client.release();
   }
+  if (fromId) return visit;
   await emitEvent({
     type: 'op.booked', module: 'Patient app', summary: `${p.name} booked token ${visit.token_no} with ${d.name} (${d.department}), ${s.label.toLowerCase()} — paid ${money(d.fee)} by ${mode.toUpperCase()}`,
     entity: 'op_visit', entityId: visit.id, patientId: pid, buildingId: d.building_id,
@@ -240,6 +267,19 @@ export async function createBooking({ aid, pid, d, date, s, mode = 'upi', visitT
   });
   return visit;
 }
+
+// Price for this patient and doctor: a follow-up within 14 days of a visit to the same doctor is half price.
+async function quote(pid, d) {
+  const last = await one(`SELECT visit_at FROM op_visits WHERE patient_id=$1 AND doctor_id=$2 AND status='done' AND visit_at > now() - interval '14 days' ORDER BY visit_at DESC LIMIT 1`, [pid, d.id]);
+  return { fee: last ? Math.round(d.fee / 2) : d.fee, full: d.fee, followup: !!last, lastVisit: last?.visit_at || null };
+}
+router.get('/quote', wrap(async (req, res) => {
+  const pid = Number(req.query.patientId);
+  if (!(await isMember(req.patient.aid, pid))) return fail(res, 403, 'Choose someone on your account');
+  const d = await doctorInfo(Number(req.query.doctorId));
+  if (!d) return fail(res, 404, 'Doctor not found');
+  res.json(await quote(pid, d));
+}));
 
 router.post('/book', wrap(async (req, res) => {
   const b = req.body || {};
@@ -249,6 +289,9 @@ router.post('/book', wrap(async (req, res) => {
   const visitType = ['new', 'followup'].includes(b.visitType) ? b.visitType : 'new';
   const mode = ['upi', 'card'].includes(b.payMethod) ? b.payMethod : 'upi';
   if (!(await isMember(aid, pid))) return fail(res, 403, 'Choose someone on your account');
+  if (await one(`SELECT 1 FROM admissions WHERE patient_id=$1 AND status='admitted'`, [pid])) {
+    return fail(res, 409, 'This person is admitted. Ask the ward care team for another specialist instead of booking a token.');
+  }
   const d = await doctorInfo(Number(b.doctorId));
   if (!d || !date) return fail(res, 400, 'Choose a doctor and a day');
   const s = sessionOf(date, b.session);
@@ -258,7 +301,8 @@ router.post('/book', wrap(async (req, res) => {
   }
   let visit;
   try {
-    visit = await createBooking({ aid, pid, d, date, s, mode, visitType });
+    const q2 = await quote(pid, d);
+    visit = await createBooking({ aid, pid, d, date, s, mode, visitType: q2.followup ? 'followup' : visitType, fee: q2.fee, reason: clean(b.reason, 300) || null });
   } catch (e) {
     if (e.status) return fail(res, e.status, e.message);
     throw e;
@@ -295,13 +339,21 @@ router.get('/visits/:id', wrap(async (req, res) => {
     visit: {
       id: v.id, token: v.token_no, status: v.status, patient: v.patient_name, uhid: v.uhid, date, sessionLabel: qd.session?.label || v.session, visitType: v.visit_type,
       doctor: d.name, designation: d.designation, department: d.department, room, ref: v.booking_ref,
-      onTheWay: !!v.on_the_way_at, checkedInAt: v.checked_in_at, calledAt: v.called_at, doneAt: v.done_at,
+      onTheWay: !!v.on_the_way_at, checkedInAt: v.checked_in_at, calledAt: v.called_at, doneAt: v.done_at, reason: v.reason, fee: v.fee,
+      bookedAt: v.booked_at, onTheWayAt: v.on_the_way_at, rescheduledTo: v.rescheduled_to, rescheduledFrom: v.rescheduled_from,
     },
     live: ['booked', 'waiting', 'in_consult'].includes(v.status) ? {
       inConsult: v.status === 'in_consult', ahead: me?.ahead ?? 0, estAt: me?.estAt || null, estTime: me ? hm(me.estAt) : null,
-      leaveBy: me ? hm(new Date(new Date(me.estAt).getTime() - travel * 60000)) : null,
+      leaveBy: me ? hm(new Date(new Date(me.estAt).getTime() - (travel + 10) * 60000)) : null,
       leaveNow: !!me && me.estMinutes <= travel + 10 && v.status === 'booked', travelMinutes: travel,
+      // The estimate is a window, not a promise; if the patient cannot reach it from home, say so and offer choices.
+      window: me ? span(new Date(me.estAt)) : null,
+      arriveBy: me ? hm(new Date(new Date(me.estAt).getTime() - 10 * 60000)) : null,
+      cannotMakeIt: !!me && v.status === 'booked' && !v.on_the_way_at && !v.late_at && me.estMinutes < travel + 10 - 5 && v.vdate === istDateStr(),
+      sessionStarted: !!qd.session && Date.now() >= qd.session.startAt.getTime(),
+      updatedAt: new Date().toISOString(),
       serving: qd.current ? qd.current.token_no : null, done: qd.done, total: qd.total,
+      lateMinutes: v.late_minutes || null,
     } : null,
     vitals, meds, labs: labs.map((l) => ({ ...l, value: l.value == null ? null : Number(l.value), ref_low: l.ref_low == null ? null : Number(l.ref_low), ref_high: l.ref_high == null ? null : Number(l.ref_high) })),
     bill, feedback,
@@ -344,6 +396,120 @@ router.post('/visits/:id/arrived', step('arrived'));
 router.post('/visits/:id/cancel', step('cancel'));
 router.post('/visits/:id/feedback', step('feedback'));
 
+// Running late: the desk is told, the token is kept for a grace period (policy shown to the patient).
+router.post('/visits/:id/late', wrap(async (req, res) => {
+  const v = await myVisit(req.patient.aid, Number(req.params.id));
+  if (!v) return fail(res, 404, 'Visit not found');
+  if (v.status !== 'booked') return fail(res, 400, 'You are already checked in');
+  const minutes = [10, 20, 30, 45].includes(Number(req.body?.minutes)) ? Number(req.body.minutes) : 20;
+  await q(`UPDATE op_visits SET late_minutes=$2, late_at=now(), on_the_way_at=COALESCE(on_the_way_at, now()) WHERE id=$1`, [v.id, minutes]);
+  const d = await doctorInfo(v.doctor_id);
+  await emitEvent({ type: 'op.running_late', module: 'Patient app', summary: `${v.patient_name} (token ${v.token_no}, ${d.name}) is running about ${minutes} minutes late`, entity: 'op_visit', entityId: v.id, patientId: v.patient_id, buildingId: d.building_id, payload: { minutes } });
+  await audit(actor(req), 'op.running_late', 'op_visit', v.id, { via: 'patient app', minutes });
+  res.json({ ok: true });
+}));
+
+// Other sessions this doctor has open in the next three days, for rescheduling.
+router.get('/visits/:id/options', wrap(async (req, res) => {
+  const v = await myVisit(req.patient.aid, Number(req.params.id));
+  if (!v) return fail(res, 404, 'Visit not found');
+  const out = [];
+  for (let k = 0; k < 4 && out.length < 6; k++) {
+    const date = istDateStr(new Date(Date.now() + k * 86400000));
+    const counts = await many(`SELECT session, count(*)::int AS n FROM op_visits WHERE source='app' AND doctor_id=$1 AND visit_date=$2 AND status <> 'cancelled' GROUP BY 1`, [v.doctor_id, date]);
+    for (const s of sessionsOn(date)) {
+      if (date === v.vdate && s.key === v.session) continue;
+      if (s.demo || !worksSession(v.doctor_id, date, s.key) || s.endAt.getTime() - Date.now() < 60 * 60000) continue;
+      const booked = counts.find((c) => c.session === s.key)?.n || 0;
+      if (booked >= TOKENS_PER_SESSION) continue;
+      out.push({ date, session: s.key, label: s.label, from: hm(new Date(Math.max(Date.now(), s.startAt.getTime()) + booked * 10 * 60000)), left: TOKENS_PER_SESSION - booked });
+    }
+  }
+  res.json(out.slice(0, 6));
+}));
+
+// Move a booking to another session: the new token is made first, the old one released after, and the payment carries over.
+router.post('/visits/:id/reschedule', wrap(async (req, res) => {
+  const v = await myVisit(req.patient.aid, Number(req.params.id));
+  if (!v) return fail(res, 404, 'Visit not found');
+  if (v.status !== 'booked') return fail(res, 400, 'Only a booking that has not started can be moved');
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.date || '') ? req.body.date : null;
+  const s = date && sessionOf(date, req.body?.session);
+  if (!s || s.demo || !worksSession(v.doctor_id, date, s.key)) return fail(res, 400, 'Choose one of the sessions shown');
+  const d = await doctorInfo(v.doctor_id);
+  let nv;
+  try {
+    nv = await createBooking({ aid: v.account_id || req.patient.aid, pid: v.patient_id, d, date, s, visitType: v.visit_type, fee: v.fee, reason: v.reason, billId: v.bill_id, fromId: v.id });
+  } catch (e) {
+    if (e.status) return fail(res, e.status, e.message);
+    throw e;
+  }
+  await audit(actor(req), 'op.reschedule', 'op_visit', v.id, { via: 'patient app', to: nv.id });
+  await emitEvent({ type: 'op.rescheduled', module: 'Patient app', summary: `${v.patient_name} moved token ${v.token_no} with ${d.name} to ${s.label.toLowerCase()} on ${date}, token ${nv.token_no}`,
+    entity: 'op_visit', entityId: v.id, patientId: v.patient_id, buildingId: d.building_id, payload: { newId: nv.id, date, session: s.key } });
+  res.json({ id: nv.id, token: nv.token_no });
+}));
+
+// The receipt for a visit: items, payment and booking details, for printing or saving as PDF.
+router.get('/visits/:id/receipt', wrap(async (req, res) => {
+  const v = await myVisit(req.patient.aid, Number(req.params.id));
+  if (!v || !v.bill_id) return fail(res, 404, 'Receipt not found');
+  const d = await doctorInfo(v.doctor_id);
+  const [bill, items, pay, hosp] = await Promise.all([
+    one(`SELECT bill_no, amount, paid, status, created_at FROM bills WHERE id=$1`, [v.bill_id]),
+    many(`SELECT label, qty, rate, amount FROM bill_items WHERE bill_id=$1`, [v.bill_id]),
+    many(`SELECT amount, mode, reference, received_at FROM payments WHERE bill_id=$1 ORDER BY id`, [v.bill_id]),
+    one('SELECT name, city FROM hospital'),
+  ]);
+  await audit(actor(req), 'bill.view', 'op_visit', v.id, { via: 'patient app' });
+  res.json({ hospital: hosp, bill, items, payments: pay, visit: { token: v.token_no, ref: v.booking_ref, date: v.vdate, session: sessionOf(v.vdate, v.session)?.label || v.session, patient: v.patient_name, uhid: v.uhid, doctor: d.name, department: d.department, room: roomFor(d).label } });
+}));
+
+// A family asks for another specialist for someone already admitted: it goes to the treating doctor, not a token queue.
+router.post('/consult-requests', wrap(async (req, res) => {
+  const pid = Number(req.body?.patientId);
+  if (!(await isMember(req.patient.aid, pid))) return fail(res, 403, 'Choose someone on your account');
+  const a = await one(`SELECT id FROM admissions WHERE patient_id=$1 AND status='admitted'`, [pid]);
+  if (!a) return fail(res, 400, 'This person is not admitted');
+  const dep = await one(`SELECT id, name FROM departments WHERE id=$1`, [Number(req.body?.departmentId)]);
+  if (!dep) return fail(res, 400, 'Choose a speciality');
+  if (await one(`SELECT 1 FROM consult_requests WHERE admission_id=$1 AND department_id=$2 AND status='requested'`, [a.id, dep.id])) return fail(res, 409, 'This request is already with the care team');
+  const r = await one(`INSERT INTO consult_requests (account_id, patient_id, admission_id, department_id, note) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+    [req.patient.aid, pid, a.id, dep.id, clean(req.body?.note, 400) || null]);
+  const p = await one('SELECT name FROM patients WHERE id=$1', [pid]);
+  await audit(actor(req), 'ip.consult_request', 'admission', a.id, { via: 'patient app', department: dep.name });
+  await emitEvent({ type: 'ip.consult_requested', module: 'Patient app', summary: `Family of ${p.name} asked for a ${dep.name} opinion`, entity: 'consult_request', entityId: r.id, patientId: pid, payload: { admissionId: a.id, departmentId: dep.id } });
+  res.status(201).json({ id: r.id });
+}));
+
+// "Not sure which department?" A plain keyword guide, not a diagnosis. Danger signs go to emergency first.
+const RED_FLAGS = [
+  [/chest (pain|tightness|pressure)|heart attack/i, 'Chest pain'], [/(can'?t|cannot|difficult|hard to) breath|breathless|gasping/i, 'Difficulty breathing'],
+  [/face (droop|drooping)|slurred speech|weakness (on|of) one side|stroke|sudden (numb|weak)/i, 'Signs of a stroke'], [/unconscious|fainted and|not waking|seizure|fits/i, 'Loss of consciousness or a seizure'],
+  [/heavy bleeding|bleeding a lot|vomiting blood|blood in vomit/i, 'Heavy bleeding'], [/suicid|kill myself|end my life/i, 'Thoughts of self-harm'],
+  [/severe (burn|injury)|accident|fracture with/i, 'A serious injury'],
+];
+const GUIDE = [
+  [/fever|cough|cold|body ache|weakness|tired|diabetes|sugar|bp|blood pressure|thyroid/i, ['General Medicine', 'Endocrinology']],
+  [/palpitation|heart|chest discomfort on walking|swelling (of|in) (the )?legs/i, ['Cardiology']], [/headache|migraine|giddiness|dizz|numb|tingl|memory/i, ['Neurology']],
+  [/knee|back pain|joint|shoulder|bone|sprain|neck pain/i, ['Orthopaedics', 'Rheumatology']], [/stomach|acidity|gas|vomit|loose motion|diarr|constipat|liver|jaundice/i, ['Gastroenterology']],
+  [/skin|rash|itch|acne|hair fall/i, ['Dermatology']], [/ear|nose|throat|sinus|tonsil|hearing/i, ['ENT']], [/eye|vision|blurred|red eye/i, ['Ophthalmology']],
+  [/pregnan|period|menstru|pcos|white discharge/i, ['Obstetrics & Gynaecology', 'Fertility & IVF']], [/child|baby|my son|my daughter|infant/i, ['Paediatrics']],
+  [/kidney|urine|burning while passing|stone/i, ['Urology', 'Nephrology']], [/breath|asthma|wheez|cough for weeks|snoring/i, ['Pulmonology']],
+  [/tooth|teeth|gum|dental/i, ['Dental Sciences']], [/anxiety|sleep|depress|stress|mood/i, ['Psychiatry']], [/lump|cancer|tumou?r/i, ['Medical Oncology', 'Surgical Oncology']],
+];
+router.post('/guide', wrap(async (req, res) => {
+  const text = clean(req.body?.text, 400);
+  if (text.length < 3) return fail(res, 400, 'Tell us a little about the problem');
+  const flag = RED_FLAGS.find(([re]) => re.test(text));
+  if (flag) return res.json({ emergency: true, reason: flag[1] });
+  const names = [...new Set(GUIDE.filter(([re]) => re.test(text)).flatMap(([, n]) => n))].slice(0, 3);
+  const deps = names.length ? await many(`SELECT id, name FROM departments WHERE name = ANY($1) AND has_opd`, [names]) : [];
+  const ordered = names.map((n) => deps.find((d) => d.name === n)).filter(Boolean);
+  if (!ordered.length) ordered.push(await one(`SELECT id, name FROM departments WHERE name='General Medicine'`));
+  res.json({ emergency: false, suggestions: ordered.map((d, i) => ({ ...d, why: i === 0 && !names.length ? 'A general physician can examine you first and refer you if needed.' : `Often the right place for what you described.` })) });
+}));
+
 // ---------- records of one family member ----------
 router.get('/records/:patientId', wrap(async (req, res) => {
   const pid = Number(req.params.patientId);
@@ -379,6 +545,10 @@ router.get('/admissions/:id', wrap(async (req, res) => {
   const charges = a.status === 'admitted' && !a.final_bill_id ? await chargesFor(a.id) : null;
   const condition = !vit ? null : vit.news2 >= 7 ? 'Under close watch by the critical care team' : vit.news2 >= 5 ? 'Being monitored more often' : 'Stable';
   await audit(actor(req), 'patient.view', 'admission', a.id, { via: 'patient app' });
+  const [requests, updates] = await Promise.all([
+    many(`SELECT c.id, d.name AS department, c.note, c.status, c.created_at, c.decided_by, c.decision_note FROM consult_requests c JOIN departments d ON d.id=c.department_id WHERE c.admission_id=$1 ORDER BY c.created_at DESC`, [a.id]),
+    many(`SELECT title, body, created_at FROM patient_inbox WHERE account_id=$1 AND patient_id=$2 ORDER BY created_at DESC LIMIT 6`, [req.patient.aid, a.patient_id]),
+  ]);
   const stage = a.status === 'discharged' ? 4 : a.bill_no && a.bill_paid >= a.bill_amount ? 3 : a.bill_no ? 2 : a.discharge_ordered_at ? 1 : 0;
   res.json({
     id: a.id, name: a.name, uhid: a.uhid, ward: a.ward, bed: a.bed, doctor: a.doctor, department: a.department, admittedAt: a.admitted_at, status: a.status,
@@ -386,12 +556,21 @@ router.get('/admissions/:id', wrap(async (req, res) => {
     estimate: charges ? { total: charges.total, days: charges.days } : null,
     bill: a.bill_no ? { no: a.bill_no, amount: a.bill_amount, paid: a.bill_paid } : null,
     stage, stages: ['In care', 'Discharge planned', 'Final bill ready', 'Bill settled', 'Discharged'],
+    patientId: a.patient_id, requests, updates,
+    visiting: 'Visiting hours 4–7 pm. One attendant pass per patient; intensive care allows one visitor at a time.',
   });
 }));
 
 // ---------- messages (WhatsApp / SMS, simulated) ----------
 router.get('/inbox', wrap(async (req, res) => {
-  res.json(await many(`SELECT id, kind, title, body, link, channel, created_at, read_at FROM patient_inbox WHERE account_id=$1 ORDER BY created_at DESC LIMIT 60`, [req.patient.aid]));
+  const params = [req.patient.aid];
+  const conds = ['i.account_id=$1'];
+  if (req.query.patient) { params.push(Number(req.query.patient)); conds.push(`i.patient_id=$${params.length}`); }
+  const CATS = { visits: ['booked', 'booking', 'turn', 'done', 'visit', 'leave', 'checkin', 'vitals'], reports: ['lab', 'report'], medicines: ['rx', 'pharmacy'], bills: ['bill', 'payment'], stay: ['admission'] };
+  if (CATS[req.query.cat]) { params.push(CATS[req.query.cat]); conds.push(`i.kind = ANY($${params.length})`); }
+  if (req.query.unread === '1') conds.push('i.read_at IS NULL');
+  res.json(await many(`SELECT i.id, i.kind, i.title, i.body, i.link, i.channel, i.created_at, i.read_at, i.patient_id, p.name AS patient
+                         FROM patient_inbox i LEFT JOIN patients p ON p.id=i.patient_id WHERE ${conds.join(' AND ')} ORDER BY i.created_at DESC LIMIT 60`, params));
 }));
 router.post('/inbox/read', wrap(async (req, res) => {
   await q(`UPDATE patient_inbox SET read_at=now() WHERE account_id=$1 AND read_at IS NULL`, [req.patient.aid]);

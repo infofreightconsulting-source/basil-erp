@@ -32,7 +32,7 @@ export function startPatientFlow() {
   onEvent(async (ev) => {
     const p = ev.payload || {};
     const tell = async (patientId, msg) => {
-      for (const a of await accountsFor(patientId)) await sendToPatient(a.account_id, { ...msg, eventId: ev.id });
+      for (const a of await accountsFor(patientId)) await sendToPatient(a.account_id, { ...msg, eventId: ev.id, patientId });
     };
     switch (ev.type) {
       case 'op.booked': {
@@ -96,6 +96,26 @@ export function startPatientFlow() {
         await tell(o.patient_id, held
           ? { kind: 'report', title: 'Your scan report is with the doctor', body: `${o.name}. The doctor is looking at it now and will speak to you.`, link: '/app/records' }
           : { kind: 'report', title: 'Scan report ready', body: `${o.name}. The report is in the app and with your doctor.`, link: '/app/records' });
+        break;
+      }
+      case 'op.running_late': {
+        const v = await appVisit(ev.entity_id);
+        if (!v) return;
+        await tell(v.patient_id, { kind: 'visit', title: `Reception knows you are running late`, body: `About ${ev.payload?.minutes} minutes. You keep token ${v.token_no} for up to 15 minutes after your turn; after that you are seen after the next patient who is here.`, link: `/app/visit/${v.id}`, dedupeKey: `late:${v.id}`, replace: true });
+        break;
+      }
+      case 'op.rescheduled': {
+        const v = await appVisit(ev.payload?.newId);
+        if (!v) return;
+        await tell(v.patient_id, { kind: 'booked', title: `Moved to token ${v.token_no}`, body: `${ev.summary.replace(/^.*? moved /, 'Moved ')}. Your payment carries over.`, link: `/app/visit/${v.id}` });
+        break;
+      }
+      case 'ip.consult_requested': case 'ip.consult_decided': {
+        const r = await one(`SELECT c.*, d.name AS dept FROM consult_requests c JOIN departments d ON d.id=c.department_id WHERE c.id=$1`, [ev.entity_id]);
+        if (!r) return;
+        await tell(r.patient_id, ev.type === 'ip.consult_requested'
+          ? { kind: 'admission', title: `${r.dept} opinion requested`, body: 'The care team has your request and will reply here.', link: `/app/admission/${r.admission_id}` }
+          : { kind: 'admission', title: `${r.dept} opinion ${r.status === 'accepted' ? 'arranged' : 'not needed now'}`, body: `${r.decided_by}: ${r.decision_note || (r.status === 'accepted' ? 'The specialist will see them on the ward.' : 'The care team will explain at the next round.')}`, link: `/app/admission/${r.admission_id}` });
         break;
       }
       case 'op.recall': {

@@ -10,6 +10,7 @@ import Records from './Records.jsx';
 import Admission from './Admission.jsx';
 import Inbox from './Inbox.jsx';
 import Me, { AddMember } from './Me.jsx';
+import Receipt from './Receipt.jsx';
 
 const Ctx = createContext(null);
 export const usePatient = () => useContext(Ctx);
@@ -33,12 +34,14 @@ export default function PatientApp() {
 
   return (
     <div className="min-h-full bg-surface-app">
-      <div className="mx-auto min-h-full max-w-md bg-surface-app pb-24">
+      <div className={`mx-auto min-h-full max-w-md bg-surface-app pb-24 ${me?.members.length ? 'lg:grid lg:max-w-5xl lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10 lg:px-8 lg:pb-12' : ''}`}>
         {loading ? <div className="grid h-[60vh] place-items-center text-ink-soft">Opening…</div>
           : !me ? <SignIn onDone={refresh} />
             : !me.members.length ? <Welcome me={me} onDone={refresh} />
               : (
                 <Ctx.Provider value={{ me, refresh, signOut }}>
+                  <SideNav me={me} />
+                  <main className="min-w-0 lg:max-w-2xl lg:pt-4">
                   <Routes>
                     <Route path="/app" element={<Home />} />
                     <Route path="/app/book" element={<Book />} />
@@ -48,8 +51,10 @@ export default function PatientApp() {
                     <Route path="/app/admission/:id" element={<Admission />} />
                     <Route path="/app/messages" element={<Inbox />} />
                     <Route path="/app/me" element={<Me />} />
+                    <Route path="/app/receipt/:id" element={<Receipt />} />
                     <Route path="*" element={<Navigate to="/app" replace />} />
                   </Routes>
+                  </main>
                   <Tabs unread={me.unread} />
                 </Ctx.Provider>
               )}
@@ -58,10 +63,35 @@ export default function PatientApp() {
   );
 }
 
-function Tabs({ unread }) {
-  const tabs = [['/app', 'Home', HomeIcon, true], ['/app/book', 'Book', CalendarPlus], ['/app/records', 'Records', FileText], ['/app/messages', 'Messages', MessageCircle], ['/app/me', 'Family', UserRound]];
+const TABS = [['/app', 'Home', HomeIcon, true], ['/app/book', 'Book', CalendarPlus], ['/app/records', 'Records', FileText], ['/app/messages', 'Messages', MessageCircle], ['/app/me', 'Family', UserRound]];
+
+// On a laptop or tablet the same app gets a side menu instead of the bottom tabs.
+function SideNav({ me }) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-line bg-white/95 backdrop-blur" aria-label="Patient app">
+    <aside className="hidden lg:block">
+      <div className="sticky top-6 space-y-6 pt-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-[18px] font-semibold text-white">B</span>
+          <span><span className="block text-[15px] font-semibold">{me.hospital?.name}</span><span className="text-[12px] text-ink-soft">Patient app</span></span>
+        </div>
+        <nav className="space-y-0.5" aria-label="Patient app">
+          {TABS.map(([to, label, Icon, end]) => (
+            <NavLink key={to} to={to} end={end} className={({ isActive }) => `flex h-10 items-center gap-3 rounded-lg px-3 text-[14.5px] font-medium ${isActive ? 'bg-brand-100 text-brand-700' : 'text-ink hover:bg-surface-hover'}`}>
+              <Icon className="h-[18px] w-[18px]" aria-hidden />{label}
+              {label === 'Messages' && me.unread > 0 && <span className="ml-auto rounded-full bg-sev-critical px-1.5 text-[11px] text-white">{me.unread}</span>}
+            </NavLink>
+          ))}
+        </nav>
+        <a href="tel:108" className="block rounded-xl border border-sev-critical/30 p-3 text-[13px]"><span className="block font-semibold text-sev-critical">Emergency</span>Call 108 for an ambulance</a>
+      </div>
+    </aside>
+  );
+}
+
+function Tabs({ unread }) {
+  const tabs = TABS;
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-line bg-white/95 backdrop-blur lg:hidden" aria-label="Patient app tabs">
       <div className="mx-auto grid max-w-md grid-cols-5 px-1 pb-[env(safe-area-inset-bottom)]">
         {tabs.map(([to, label, Icon, end]) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => `relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-brand-600' : 'text-ink-soft'}`}>

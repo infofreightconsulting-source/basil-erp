@@ -42,6 +42,16 @@ To play the doctor yourself, sign in as **doctor** in another window: the AI ale
 - **Accounts** (`accounts` or `cfo`): every bill, payment, goods receipt, vendor payment and ward issue is already in the ledger. **Vendor bills** shows an overdue bill and a probable duplicate invoice the AI caught. The trial balance always balances.
 - **Doctors** now have **Order scan** on the patient record; the scan and its report appear on the record.
 
+## The patient app, closer up (about 4 minutes)
+
+Sign in at /app with the demo family (9000000001). Try it on a phone and on a laptop; on a laptop it gets a side menu.
+
+1. **Home** shows the next token with how many are ahead, when they will likely be seen (a 15-minute window) and when to leave home. Madhavi, who is admitted, sits under "In hospital". An urgent-help card sits at the bottom.
+2. **Book**: choose Srinivas, then tap "Not sure which department?" and type "knee pain" (it suggests Orthopaedics), then "chest pain" (it sends you to emergency instead). Pick a doctor: sessions you cannot reach in time are greyed out, and one is marked Suggested. The confirm screen shows the price (half price for a follow-up within 14 days), the reason for the visit and the cancellation policy.
+3. **Your token**: running late, move to another time (the payment carries over), receipt, add to calendar, and the visit timeline.
+4. **Madhavi (admitted)**: Book refuses a token for her and offers "Ask the care team" instead. Sign in as md or her treating doctor, open her record, and answer the request; the family gets the reply in Messages.
+5. **Records** are in tabs; **Messages** filter by type and family member.
+
 ## The easiest way to demo: the guided tour
 
 1. Sign in as **Chief Executive Officer**. You land on **Start here**: the 3 things that matter most right now, in plain words.

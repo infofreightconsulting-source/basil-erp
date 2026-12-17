@@ -30,7 +30,7 @@ clinic.get('/today', wrap(async (req, res) => {
     out.push({
       key: s.key, label: s.label, start: hm(s.startAt), end: hm(s.endAt), demo: s.demo,
       current: qd.current && { id: qd.current.id, token: qd.current.token_no, name: qd.current.name, uhid: qd.current.uhid, patientId: qd.current.patient_id, calledAt: qd.current.called_at },
-      waiting: qd.waiting.map((r) => ({ id: r.id, token: r.token_no, name: r.name, uhid: r.uhid, patientId: r.patient_id, status: r.status, onTheWay: !!r.on_the_way_at, checkedInAt: r.checked_in_at, estTime: hm(r.estAt) })),
+      waiting: qd.waiting.map((r) => ({ id: r.id, token: r.token_no, name: r.name, uhid: r.uhid, patientId: r.patient_id, status: r.status, onTheWay: !!r.on_the_way_at, checkedInAt: r.checked_in_at, estTime: hm(r.estAt), lateMinutes: r.late_minutes, reason: r.reason })),
       done: qd.done, total: qd.total,
     });
   }
@@ -63,7 +63,7 @@ appointments.use(requireModule('desk'));
 
 appointments.get('/', wrap(async (req, res) => {
   const rows = await many(
-    `SELECT v.id, v.token_no, v.status, v.session, v.on_the_way_at, v.checked_in_at, v.called_at, v.booked_at, v.patient_id,
+    `SELECT v.id, v.token_no, v.status, v.session, v.on_the_way_at, v.checked_in_at, v.called_at, v.booked_at, v.patient_id, v.late_minutes,
             p.name, p.uhid, s.name AS doctor, d.name AS department
        FROM op_visits v JOIN patients p ON p.id=v.patient_id JOIN staff s ON s.id=v.doctor_id JOIN departments d ON d.id=v.department_id
       WHERE v.source='app' AND v.visit_date=(now() AT TIME ZONE 'Asia/Kolkata')::date AND v.status <> 'cancelled'
@@ -71,7 +71,7 @@ appointments.get('/', wrap(async (req, res) => {
   const c = (st) => rows.filter((r) => r.status === st).length;
   res.json({
     counts: { booked: c('booked'), onTheWay: rows.filter((r) => r.status === 'booked' && r.on_the_way_at).length, waiting: c('waiting'), inConsult: c('in_consult'), done: c('done') },
-    rows: rows.map((r) => ({ ...r, stage: r.status === 'booked' ? (r.on_the_way_at ? 'On the way' : 'Booked') : r.status === 'waiting' ? 'Arrived' : r.status === 'in_consult' ? 'With the doctor' : 'Done' })),
+    rows: rows.map((r) => ({ ...r, stage: r.status === 'booked' ? (r.late_minutes ? 'Running late' : r.on_the_way_at ? 'On the way' : 'Booked') : r.status === 'waiting' ? 'Arrived' : r.status === 'in_consult' ? 'With the doctor' : 'Done' })),
   });
 }));
 

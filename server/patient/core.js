@@ -60,7 +60,7 @@ export const worksSession = (doctorId, date, key) => {
 export async function sessionQueue(doctorId, date, key) {
   const s = sessionOf(date, key);
   const rows = await many(
-    `SELECT v.id, v.patient_id, v.token_no, v.status, v.account_id, v.checked_in_at, v.called_at, v.on_the_way_at, v.done_at, v.booked_at, v.visit_type,
+    `SELECT v.id, v.patient_id, v.token_no, v.status, v.account_id, v.checked_in_at, v.called_at, v.on_the_way_at, v.done_at, v.booked_at, v.visit_type, v.late_minutes, v.reason,
             p.name, p.uhid
        FROM op_visits v JOIN patients p ON p.id=v.patient_id
       WHERE v.doctor_id=$1 AND v.visit_date=$2 AND v.session=$3 AND v.source='app' AND v.status <> 'cancelled'
@@ -86,16 +86,16 @@ export async function accountsFor(patientId) {
 // A message to the patient's phone (WhatsApp in production; the app inbox in the demo). With a dedupe key,
 // messages within the same minute are merged into one so a batch of results is a single message.
 // replace: true keeps one up-to-date message instead (the latest check on an admitted family member).
-export async function sendToPatient(accountId, { kind, title, body = '', link = null, dedupeKey = null, eventId = null, replace = false }) {
+export async function sendToPatient(accountId, { kind, title, body = '', link = null, dedupeKey = null, eventId = null, replace = false, patientId = null }) {
   const row = dedupeKey
     ? await one(
-      `INSERT INTO patient_inbox (account_id, kind, title, body, link, dedupe_key, source_event_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+      `INSERT INTO patient_inbox (account_id, kind, title, body, link, dedupe_key, source_event_id, patient_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$9)
        ON CONFLICT (account_id, dedupe_key) WHERE dedupe_key IS NOT NULL
        DO UPDATE SET title = EXCLUDED.title, body = CASE WHEN $8 THEN EXCLUDED.body WHEN position(EXCLUDED.body IN patient_inbox.body) > 0 THEN patient_inbox.body ELSE patient_inbox.body || ' · ' || EXCLUDED.body END,
                      read_at = NULL, created_at = now()
-       RETURNING id`, [accountId, kind, title, body, link, dedupeKey, eventId, replace])
-    : await one(`INSERT INTO patient_inbox (account_id, kind, title, body, link, source_event_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [accountId, kind, title, body, link, eventId]);
+       RETURNING id`, [accountId, kind, title, body, link, dedupeKey, eventId, replace, patientId])
+    : await one(`INSERT INTO patient_inbox (account_id, kind, title, body, link, source_event_id, patient_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [accountId, kind, title, body, link, eventId, patientId]);
   toAccount(accountId, 'inbox', { id: row.id, kind, title });
   return row;
 }
