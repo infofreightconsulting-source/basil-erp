@@ -10,6 +10,9 @@ import { one, many } from '../db.js';
 import { visibility } from '../routes/alerts.js';
 import { liveToday, TODAY } from '../routes/command.js';
 import { dateTime } from '../lib/time.js';
+import { RICH_VIEWS } from './rich.js';
+
+const RICH = new Set(Object.keys(RICH_VIEWS));
 
 const T = `(now() AT TIME ZONE 'Asia/Kolkata')::date`;
 const M = `date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')::date`;
@@ -456,7 +459,8 @@ const TITLES = {
 };
 
 export async function homeFor(user) {
-  const fn = VIEWS[user.role];
+  const fn = RICH_VIEWS[user.role] || VIEWS[user.role];
   if (!fn) return { title: 'Welcome', blocks: [] };
-  return { title: TITLES[user.role], blocks: await fn(user) };
+  const blocks = await fn(user);
+  return { title: TITLES[user.role], blocks, layout: RICH.has(user.role) ? 3 : 2 };
 }

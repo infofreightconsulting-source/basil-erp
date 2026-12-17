@@ -33,6 +33,7 @@ router.get('/', requireModule('home'), wrap(async (req, res) => {
     hospital: hospital.name,
     title: view.title,
     blocks: view.blocks,
+    layout: view.layout,
     asOf: new Date().toISOString(),
     needs,
     openCount: openCount.n,

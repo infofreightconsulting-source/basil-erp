@@ -9,6 +9,7 @@ import { useToast } from '../components/Toast.jsx';
 import { KpiCard, Loading, ErrorState, Info } from '../components/Bits.jsx';
 import { crore, fmtNum, ago, time, SEV } from '../util.js';
 import OpsDashboard from './OpsDashboard.jsx';
+import { Tile, GaugeBlock, LineBlock, DonutBlock, TableBlock, NowBlock, MeasuresBlock, StepsBlock } from '../components/Blocks.jsx';
 
 const BANNER_KEY = 'basil.tourBannerHidden';
 const bannerHidden = () => { try { return sessionStorage.getItem(BANNER_KEY) === '1'; } catch { return false; } };
@@ -217,7 +218,12 @@ export default function Home() {
         </div>
       </div>
 
-      {kpis && (
+      {kpis && d.layout === 3 && (
+        <div className={`grid grid-cols-2 gap-3 md:grid-cols-3 ${kpis.items.length >= 6 ? 'xl:grid-cols-6' : kpis.items.length === 5 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
+          {kpis.items.map((k) => <Tile key={k.label} k={k} />)}
+        </div>
+      )}
+      {kpis && d.layout !== 3 && (
         <div className={`grid grid-cols-2 gap-3 ${{ 5: 'min-[900px]:grid-cols-5', 6: 'min-[900px]:grid-cols-3 xl:grid-cols-6' }[kpis.items.length] || 'min-[900px]:grid-cols-4'}`}>
           {kpis.items.map((k) => <KpiCard key={k.label} label={k.label} value={fmt(k.value, k.format)} note={k.note} tone={TONE[k.tone] || ''} delta={k.delta} deltaLabel={k.deltaLabel} />)}
         </div>
@@ -231,6 +237,18 @@ export default function Home() {
         </div>
       )}
 
+      {d.layout === 3 ? (
+        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+          {rest.map((b, i) => {
+            const span = { 2: 'lg:col-span-2', 3: 'lg:col-span-2 xl:col-span-3' }[b.span] || '';
+            const C = { gauge: GaugeBlock, line: LineBlock, donut: DonutBlock, table: TableBlock, now: NowBlock, measures: MeasuresBlock, steps: StepsBlock, bars: Bars, list: ListBlock }[b.type];
+            if (b.type === 'search') return <div key={i} className="lg:col-span-2 xl:col-span-3"><PatientSearch /></div>;
+            if (b.type === 'actions') return <div key={i} className="flex flex-wrap gap-2 lg:col-span-2 xl:col-span-3">{b.items.map((x) => <Link key={x.to} to={x.to} className={`btn ${x.primary ? 'btn-primary' : 'btn-line'}`}>{x.label}</Link>)}</div>;
+            if (b.type === 'alerts') return <div key={i} className={span}><AlertsBlock b={b} onAck={ack} pending={pending} /></div>;
+            return C ? <div key={i} className={`min-w-0 ${span}`}><C b={b} /></div> : null;
+          })}
+        </div>
+      ) : (
       <div className="grid gap-4 lg:grid-cols-2">
         {rest.map((b, i) => {
           if (b.type === 'search') return <div key={i} className="lg:col-span-2"><PatientSearch /></div>;
@@ -242,6 +260,7 @@ export default function Home() {
           return null;
         })}
       </div>
+      )}
 
     </div>
   );
