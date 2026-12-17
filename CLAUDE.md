@@ -22,6 +22,7 @@ Product: AI-first hospital ERP for large hospitals, by PGSN Soft Tech Private Li
 
 ## Radiology, stores, people, accounts
 - `server/modules/` holds these four modules (routes + logic), their AI rules and demo activity (`live.js`) and their seed (`seed.js`, demo only).
+- The COO home is its own page (client/src/pages/OpsDashboard.jsx, server/modules/ops.js `/api/ops/overview`). Targets it compares against are in ops.js TARGETS and shown on screen; its suggestions are rules over its own figures.
 - Accounts post themselves from records (`postPending` in accounts.js): never write a journal by hand from a route; add a posting rule there.
 
 ## Conventions

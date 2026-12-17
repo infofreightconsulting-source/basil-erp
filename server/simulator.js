@@ -269,12 +269,12 @@ async function progress() {
       SELECT id FROM er_visits WHERE status='treating' AND seen_at < now() - interval '3 hours' LIMIT 4)`);
 
   // Housekeeping cleans most beds within 25–55 minutes; a few slip, and the AI notices.
-  const cleaned = await many(`UPDATE beds SET status='vacant', status_since=now() WHERE id IN (
-      SELECT id FROM beds WHERE status='cleaning' AND status_since < now() - (interval '1 minute' * (25 + (id % 30)))
-      AND (id % 9) <> 0 LIMIT 3) RETURNING id, code, ward_id`);
+  const cleaned = await many(`UPDATE beds b SET status='vacant', status_since=now() FROM (
+      SELECT id, status_since AS since FROM beds WHERE status='cleaning' AND status_since < now() - (interval '1 minute' * (25 + (id % 30)))
+      AND (id % 9) <> 0 LIMIT 3) o WHERE b.id=o.id RETURNING b.id, b.code, b.ward_id, round(extract(epoch FROM now() - o.since)/60)::int AS minutes`);
   for (const b of cleaned) {
     const w = await one('SELECT name, building_id FROM wards WHERE id=$1', [b.ward_id]);
-    await emitEvent({ type: 'bed.ready', module: 'Housekeeping', summary: `Bed ${b.code} cleaned and ready — ${w.name}`, entity: 'bed', entityId: b.id, buildingId: w.building_id });
+    await emitEvent({ type: 'bed.ready', module: 'Housekeeping', summary: `Bed ${b.code} cleaned and ready — ${w.name}`, entity: 'bed', entityId: b.id, buildingId: w.building_id, payload: { minutes: b.minutes } });
   }
 
   // Operation theatres move through the day's list.

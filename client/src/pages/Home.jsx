@@ -8,6 +8,7 @@ import { useTour } from '../components/Tour.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { KpiCard, Loading, ErrorState, Info } from '../components/Bits.jsx';
 import { crore, fmtNum, ago, time, SEV } from '../util.js';
+import OpsDashboard from './OpsDashboard.jsx';
 
 const BANNER_KEY = 'basil.tourBannerHidden';
 const bannerHidden = () => { try { return sessionStorage.getItem(BANNER_KEY) === '1'; } catch { return false; } };
@@ -19,6 +20,7 @@ const fmt = (v, f) => {
   if (f === 'num') return fmtNum(v);
   return v;
 };
+const greetingNow = () => { const h = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kolkata' }).format(new Date())); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const TONE = { bad: 'text-sev-critical', warn: 'text-sev-high' };
 
 function Panel({ title, more, note, children, className = '' }) {
@@ -172,6 +174,7 @@ export default function Home() {
   const [hideBanner, setHideBanner] = useState(bannerHidden);
 
   const load = async () => {
+    if (me.user.role === 'coo') return;
     try { setD(await api('/home')); setErr(''); } catch (e) { setErr(e.message); }
   };
   useAutoRefresh(load, 30000, ['alert']);
@@ -196,6 +199,7 @@ export default function Home() {
   };
   const dismissBanner = () => { try { sessionStorage.setItem(BANNER_KEY, '1'); } catch { /* ignore */ } setHideBanner(true); };
 
+  if (me.user.role === 'coo') return <OpsDashboard me={me} greeting={greetingNow()} />;
   if (err && !d) return <ErrorState message={err} onRetry={load} />;
   if (!d) return <Loading rows={4} />;
   const first = me.user.name.replace(/^(Dr\.|Sr\.)\s*/, '').split(' ')[0];
