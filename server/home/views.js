@@ -456,6 +456,7 @@ const TITLES = {
   doctor: 'Your patients today', nurse: 'Critical care right now', cio: 'Systems and sign-in security', security: 'Doors and restricted areas today',
   reception: 'Front office today', admin: 'System administration', pharmacist: 'Pharmacy today',
   radiologist: 'Radiology today', stores: 'Stores today', hr: 'People today', accounts: 'Accounts today',
+  housekeeping: 'Beds today', technician: 'Laboratory today', ot: 'Theatres today', guard: 'Your shift',
 };
 
 export async function homeFor(user) {

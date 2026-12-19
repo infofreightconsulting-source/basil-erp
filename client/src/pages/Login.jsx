@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, Check, Briefcase, Pill, IndianRupee, Settings2, Stethoscope, Server, HeartPulse, Syringe, Shield, ConciergeBell, UserCog, Smartphone, ChevronRight, ScanLine, Package, Users, Landmark } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Check, Briefcase, Pill, IndianRupee, Settings2, Stethoscope, Server, HeartPulse, Syringe, Shield, ConciergeBell, UserCog, Smartphone, ChevronRight, ScanLine, Package, Users, Landmark, BedDouble, FlaskConical, Scissors, Siren } from 'lucide-react';
 import { useAuth, homeFor } from '../auth.jsx';
 import { api } from '../api.js';
 
@@ -21,6 +21,10 @@ const ROLES = [
   { u: 'stores', label: 'Stores and Purchase Manager', cat: 'operations', icon: Package },
   { u: 'hr', label: 'HR Manager', cat: 'operations', icon: Users },
   { u: 'accounts', label: 'Accounts Manager', cat: 'operations', icon: Landmark },
+  { u: 'lab', label: 'Lab Technician', cat: 'clinical', icon: FlaskConical },
+  { u: 'theatre', label: 'Theatre Coordinator', cat: 'clinical', icon: Scissors },
+  { u: 'housekeeping', label: 'Housekeeping Supervisor', cat: 'operations', icon: BedDouble },
+  { u: 'guard', label: 'Security Guard', cat: 'operations', icon: Siren },
 ];
 const CATS = [['all', 'All'], ['leadership', 'Leadership'], ['clinical', 'Clinical'], ['operations', 'Operations']];
 

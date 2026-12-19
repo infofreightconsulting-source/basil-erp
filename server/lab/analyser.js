@@ -7,6 +7,8 @@ import { emitEvent } from '../events.js';
 import { LAB_TESTS, LAB_DP, labFlag, round } from '../lib/clinical.js';
 
 const SPEED = { urgent: { collect: 20, result: 45 }, routine: { collect: 45, result: 100 } }; // seconds, demo pace
+// Orders for anyone else wait longer, so a lab technician signed in to the demo gets to collect and result them first.
+const SLOW = 6;
 
 // Diagnoses that push particular tests out of range. 'rise' continues an upward trend on repeat tests.
 const BIAS = [
@@ -38,8 +40,10 @@ async function tick() {
   const due = await many(
     `SELECT o.*, p.name, COALESCE(a.diagnosis, (SELECT v.diagnosis FROM op_visits v WHERE v.patient_id=o.patient_id AND v.diagnosis IS NOT NULL AND v.visit_at > now() - interval '1 day' ORDER BY v.id DESC LIMIT 1)) AS diagnosis, w.building_id FROM lab_orders o JOIN patients p ON p.id=o.patient_id
        LEFT JOIN admissions a ON a.id=o.admission_id LEFT JOIN beds b ON b.id=a.bed_id LEFT JOIN wards w ON w.id=b.ward_id
-      WHERE (o.status='ordered' AND o.ordered_at < now() - make_interval(secs => CASE o.priority WHEN 'urgent' THEN ${SPEED.urgent.collect} ELSE ${SPEED.routine.collect} END))
-         OR (o.status='collected' AND o.collected_at < now() - make_interval(secs => CASE o.priority WHEN 'urgent' THEN ${SPEED.urgent.result} ELSE ${SPEED.routine.result} END))
+      WHERE (o.status='ordered' AND o.ordered_at < now() - make_interval(secs => (CASE o.priority WHEN 'urgent' THEN ${SPEED.urgent.collect} ELSE ${SPEED.routine.collect} END)
+                * CASE WHEN o.patient_id IN (SELECT patient_id FROM account_members) THEN 1 ELSE ${SLOW} END))
+         OR (o.status='collected' AND o.collected_at < now() - make_interval(secs => (CASE o.priority WHEN 'urgent' THEN ${SPEED.urgent.result} ELSE ${SPEED.routine.result} END)
+                * CASE WHEN o.patient_id IN (SELECT patient_id FROM account_members) THEN 1 ELSE ${SLOW} END))
       ORDER BY o.id LIMIT 20`,
   );
   const collected = new Map();

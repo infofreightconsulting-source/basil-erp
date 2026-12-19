@@ -629,4 +629,87 @@ async function accountsView() {
   ];
 }
 
-export const RICH_VIEWS = { md, doctor, nurse, cio, security, reception, admin, pharmacist, radiologist, stores: storesView, hr: hrView, accounts: accountsView };
+// ---------- Housekeeping ----------
+async function housekeepingView() {
+  const [w, done, wards, hist] = await Promise.all([
+    one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE status_since < now() - interval '45 minutes')::int AS late, count(*) FILTER (WHERE cleaning_started_at IS NOT NULL)::int AS cleaning FROM beds WHERE status='cleaning'`),
+    one(`SELECT count(*)::int AS n, round(avg((payload->>'minutes')::numeric))::int AS avg FROM events WHERE type='bed.ready' AND payload ? 'minutes' AND created_at >= ${TODAY}`),
+    many(`SELECT w.name, count(*)::int AS n, max(round(extract(epoch FROM now() - b.status_since)/60))::int AS oldest FROM beds b JOIN wards w ON w.id=b.ward_id WHERE b.status='cleaning' GROUP BY w.name ORDER BY oldest DESC LIMIT 10`),
+    daily(14, 'events', 'created_at', `type='bed.ready'`),
+  ]);
+  const waitingPts = (await one(`SELECT count(*)::int AS n FROM admissions WHERE status='admitted' AND bed_id IS NULL`)).n;
+  return [
+    { type: 'kpis', items: [
+      { icon: 'BedDouble', label: 'Beds to clean', value: w.n, link: '/housekeeping' },
+      { icon: 'Timer', label: 'Over 45 minutes', value: w.late, tone: w.late ? 'warn' : '' },
+      { icon: 'Sparkles', label: 'Being cleaned now', value: w.cleaning },
+      { icon: 'CheckCircle2', label: 'Made ready today', value: done.n, note: done.avg ? `Average ${done.avg} min` : '' },
+    ] },
+    { type: 'actions', items: [{ to: '/housekeeping', label: 'Open beds to clean', primary: true }] },
+    { type: 'table', title: 'Waiting by ward', span: 2, cols: [{ label: 'Ward' }, { label: 'Beds', right: true }, { label: 'Oldest', right: true }], rows: wards.map((r) => ({ cells: [r.name, r.n, `${r.oldest} min`], tone: [null, null, r.oldest > 45 ? 'warn' : null] })), empty: 'No beds waiting.' },
+    { type: 'line', title: 'Beds made ready, last 14 days', series: { b: { label: 'Made ready', points: hist } } },
+    { type: 'steps', items: [...(w.late ? [{ text: `${w.late} bed${w.late > 1 ? 's have' : ' has'} waited over 45 minutes. Start with critical care.`, link: '/housekeeping' }] : []), ...(waitingPts ? [{ text: `${waitingPts} admitted patient${waitingPts > 1 ? 's are' : ' is'} waiting for a bed.`, link: '/housekeeping' }] : [])] },
+  ];
+}
+
+// ---------- Lab technician ----------
+async function technicianView() {
+  const [c, hist, crit] = await Promise.all([
+    one(`SELECT count(*) FILTER (WHERE status='ordered')::int AS collect, count(*) FILTER (WHERE status='collected')::int AS result, count(*) FILTER (WHERE status IN ('ordered','collected') AND priority='urgent')::int AS urgent,
+                count(*) FILTER (WHERE status='resulted' AND resulted_at >= ${TODAY})::int AS today, round(avg(extract(epoch FROM resulted_at - collected_at)/60) FILTER (WHERE resulted_at >= ${TODAY}))::int AS tat FROM lab_orders`),
+    daily(14, 'lab_results', 'resulted_at'),
+    many(`SELECT l.test_name, l.value, l.unit, l.resulted_at, p.id, p.name FROM lab_results l JOIN patients p ON p.id=l.patient_id WHERE l.flag='critical' AND l.resulted_at >= now() - interval '12 hours' ORDER BY l.resulted_at DESC LIMIT 6`),
+  ]);
+  return [
+    { type: 'kpis', items: [
+      { icon: 'TestTube', label: 'Samples to collect', value: c.collect, link: '/lab' },
+      { icon: 'FlaskConical', label: 'Waiting for a result', value: c.result, link: '/lab?stage=result' },
+      { icon: 'Siren', label: 'Urgent', value: c.urgent, tone: c.urgent ? 'warn' : '' },
+      { icon: 'FileCheck', label: 'Resulted today', value: c.today, note: c.tat ? `Average ${c.tat} min from sample` : '' },
+    ] },
+    { type: 'actions', items: [{ to: '/lab', label: 'Samples to collect', primary: true }, { to: '/lab?stage=result', label: 'Enter results' }] },
+    { type: 'line', title: 'Results, last 14 days', span: 2, series: { r: { label: 'Results', points: hist } } },
+    { type: 'list', title: 'Critical results, 12 hours', items: crit.map((l) => ({ title: `${l.test_name} ${l.value} ${l.unit}`, sub: l.name, at: l.resulted_at, severity: 'critical' })), empty: 'No critical results in the last 12 hours.' },
+  ];
+}
+
+// ---------- Theatre coordinator ----------
+async function otView(user) {
+  const [c, rooms, alerts] = await Promise.all([
+    one(`SELECT count(*)::int AS total, count(*) FILTER (WHERE status='done')::int AS done, count(*) FILTER (WHERE status='in_progress')::int AS running,
+                count(*) FILTER (WHERE status IN ('scheduled','delayed') AND scheduled_at < now() - interval '30 minutes')::int AS late FROM ot_cases WHERE scheduled_at >= ${TODAY} AND scheduled_at < ${TODAY} + interval '1 day'`),
+    many(`SELECT r.name, count(c.id)::int AS cases, count(c.id) FILTER (WHERE c.status='done')::int AS done, count(c.id) FILTER (WHERE c.status='in_progress')::int AS running,
+                 count(c.id) FILTER (WHERE c.status IN ('scheduled','delayed') AND c.scheduled_at < now() - interval '30 minutes')::int AS late
+            FROM ot_rooms r LEFT JOIN ot_cases c ON c.ot_room_id=r.id AND c.scheduled_at >= ${TODAY} AND c.scheduled_at < ${TODAY} + interval '1 day' GROUP BY r.name ORDER BY r.name`),
+    alertsFor(user, `a.route_role='ot' AND a.status='open'`, 5),
+  ]);
+  return [
+    { type: 'kpis', items: [
+      { icon: 'Scissors', label: 'Cases today', value: c.total, link: '/theatre' },
+      { icon: 'Activity', label: 'In theatre now', value: c.running },
+      { icon: 'CheckCircle2', label: 'Done', value: c.done },
+      { icon: 'Timer', label: 'Over 30 minutes late', value: c.late, tone: c.late ? 'warn' : '' },
+    ] },
+    { type: 'actions', items: [{ to: '/theatre', label: "Open today's list", primary: true }] },
+    { type: 'table', title: 'By theatre', span: 2, cols: [{ label: 'Theatre' }, { label: 'Cases', right: true }, { label: 'Done', right: true }, { label: 'Running', right: true }, { label: 'Late', right: true }],
+      rows: rooms.map((r) => ({ cells: [r.name, r.cases, r.done, r.running, r.late], tone: [null, null, null, null, r.late ? 'warn' : null] })) },
+    { type: 'alerts', title: 'Theatre alerts', items: alerts.rows, empty: 'No theatre alerts are open.' },
+  ];
+}
+
+// ---------- Security guard ----------
+async function guardView(user) {
+  const t = await many(`SELECT t.id, t.title, t.place, t.status, t.created_at, t.sent_by FROM guard_tasks t WHERE (t.guard_staff_id=$1 OR t.guard_staff_id IS NULL) AND t.status <> 'resolved' ORDER BY t.created_at DESC LIMIT 8`, [user.staffId]);
+  const done = await one(`SELECT count(*)::int AS n FROM guard_tasks WHERE guard_staff_id=$1 AND resolved_at >= ${TODAY}`, [user.staffId]);
+  return [
+    { type: 'kpis', items: [
+      { icon: 'Siren', label: 'Tasks sent to me', value: t.length, tone: t.some((x) => x.status === 'sent') ? 'warn' : '', link: '/guard' },
+      { icon: 'Footprints', label: 'On the way', value: t.filter((x) => x.status === 'on_way').length },
+      { icon: 'CheckCircle2', label: 'Resolved today', value: done.n },
+    ] },
+    { type: 'actions', items: [{ to: '/guard', label: 'Open my tasks', primary: true }] },
+    { type: 'list', title: 'Open tasks', span: 2, items: t.map((x) => ({ title: x.title, sub: `${x.place ? `${x.place} · ` : ''}Sent by ${x.sent_by}`, meta: x.status === 'sent' ? 'Not started' : 'On the way', at: x.created_at, severity: x.status === 'sent' ? 'high' : null, link: '/guard' })), empty: 'Nothing sent to you right now.' },
+  ];
+}
+
+export const RICH_VIEWS = { housekeeping: housekeepingView, technician: technicianView, ot: otView, guard: guardView, md, doctor, nurse, cio, security, reception, admin, pharmacist, radiologist, stores: storesView, hr: hrView, accounts: accountsView };

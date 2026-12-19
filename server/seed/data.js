@@ -96,18 +96,20 @@ export const OT_ROOMS = [
 
 // Modules a role can open. A module appears in the app only once it is fully built.
 export const ROLES = [
-  ['admin', 'System Administrator', ['home', 'command', 'briefing', 'alerts', 'patients', 'desk', 'pharmacy', 'access', 'audit', 'users', 'journey', 'radiology', 'stores', 'hr', 'accounts', 'doctors', 'finance', 'pay']],
+  ['admin', 'System Administrator', ['home', 'command', 'briefing', 'alerts', 'patients', 'desk', 'pharmacy', 'access', 'audit', 'users', 'journey', 'radiology', 'stores', 'hr', 'accounts', 'doctors', 'finance', 'pay', 'guard', 'housekeeping', 'lab', 'theatre']],
   ['ceo', 'Chief Executive Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey', 'doctors', 'finance']],
   ['cfo', 'Chief Financial Officer', ['home', 'command', 'briefing', 'alerts', 'journey', 'accounts', 'finance', 'pay']],
-  ['coo', 'Chief Operating Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey', 'stores', 'hr', 'doctors']],
+  ['coo', 'Chief Operating Officer', ['home', 'command', 'briefing', 'alerts', 'patients', 'access', 'journey', 'stores', 'hr', 'doctors', 'theatre']],
   ['md', 'Medical Director', ['home', 'command', 'briefing', 'alerts', 'patients', 'journey', 'doctors']],
   ['cio', 'Chief Information Officer', ['home', 'command', 'alerts', 'access', 'audit', 'users', 'journey']],
   ['doctor', 'Doctor', ['home', 'alerts', 'patients', 'orders', 'vitals', 'clinic', 'journey']],
   ['nurse', 'Nurse', ['home', 'alerts', 'patients', 'vitals', 'journey']],
   ['reception', 'Front Office', ['home', 'desk', 'patients', 'journey']],
-  ['security', 'Security', ['home', 'alerts', 'access', 'journey']],
-  ['housekeeping', 'Housekeeping', ['alerts']],
-  ['technician', 'Technician', []],
+  ['security', 'Security', ['home', 'alerts', 'access', 'journey', 'guard']],
+  ['housekeeping', 'Housekeeping', ['home', 'alerts', 'housekeeping']],
+  ['technician', 'Lab Technician', ['home', 'lab']],
+  ['ot', 'Theatre Coordinator', ['home', 'alerts', 'theatre']],
+  ['guard', 'Security Guard', ['home', 'guard']],
   ['pharmacist', 'Pharmacist', ['home', 'pharmacy', 'patients', 'journey']],
   ['support', 'Support Staff', []],
   ['admin_staff', 'Administrative Staff', []],
@@ -136,6 +138,10 @@ export const DEMO_USERS = [
   ['stores', 'Ramesh Goud', 'Stores and Purchase Manager', 'stores', 'M', 'FIN'],
   ['hr', 'Kavitha Reddy', 'HR Manager', 'hr', 'F', 'HR'],
   ['accounts', 'Prasad Murthy', 'Accounts Manager', 'accounts', 'M', 'FIN'],
+  ['housekeeping', 'Saritha Kandula', 'Housekeeping Supervisor', 'housekeeping', 'F', 'HK'],
+  ['lab', 'Kiran Vemula', 'Senior Lab Technician', 'technician', 'M', 'LAB'],
+  ['theatre', 'Sr. Padma Akula', 'Theatre Coordinator', 'ot', 'F', 'ANES'],
+  ['guard', 'Naresh Talari', 'Security Guard', 'guard', 'M', 'SEC'],
 ];
 
 // Names are paired within communities so combinations look natural to Hyderabad staff. [weight, languages, male, female, surnames]

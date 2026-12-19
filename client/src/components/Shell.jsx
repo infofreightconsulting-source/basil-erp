@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { Home, LayoutDashboard, Mic, BellRing, Users, ShieldCheck, ScrollText, UserCog, ClipboardList, Pill, Route, Stethoscope, ScanLine, Package, Contact, Landmark, BadgePlus, IndianRupee, BadgePercent, LogOut, Menu, X, RotateCcw, ChevronDown } from 'lucide-react';
+import { Home, LayoutDashboard, Mic, BellRing, Users, ShieldCheck, ScrollText, UserCog, ClipboardList, Pill, Route, Stethoscope, ScanLine, Package, Contact, Landmark, BadgePlus, IndianRupee, BadgePercent, BedDouble, FlaskConical, Scissors, Siren, LogOut, Menu, X, RotateCcw, ChevronDown } from 'lucide-react';
 import { useAuth, MODULES } from '../auth.jsx';
 import { api } from '../api.js';
 import Pulse from './Pulse.jsx';
@@ -12,7 +12,7 @@ import AskBasil from './AskBasil.jsx';
 import { Info } from './Bits.jsx';
 import { initials } from '../util.js';
 
-export const ICONS = { home: Home, command: LayoutDashboard, briefing: Mic, alerts: BellRing, patients: Users, desk: ClipboardList, pharmacy: Pill, journey: Route, clinic: Stethoscope, radiology: ScanLine, stores: Package, hr: Contact, accounts: Landmark, doctors: BadgePlus, finance: IndianRupee, pay: BadgePercent, access: ShieldCheck, audit: ScrollText, users: UserCog };
+export const ICONS = { home: Home, command: LayoutDashboard, briefing: Mic, alerts: BellRing, patients: Users, desk: ClipboardList, pharmacy: Pill, journey: Route, clinic: Stethoscope, radiology: ScanLine, stores: Package, hr: Contact, accounts: Landmark, doctors: BadgePlus, finance: IndianRupee, pay: BadgePercent, housekeeping: BedDouble, lab: FlaskConical, theatre: Scissors, guard: Siren, access: ShieldCheck, audit: ScrollText, users: UserCog };
 
 function NavItems({ mods, onNavigate }) {
   return mods.map((m) => {

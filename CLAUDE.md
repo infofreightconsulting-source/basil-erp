@@ -24,6 +24,7 @@ Product: AI-first hospital ERP for large hospitals, by PGSN Soft Tech Private Li
 - `server/modules/` holds these four modules (routes + logic), their AI rules and demo activity (`live.js`) and their seed (`seed.js`, demo only).
 - The COO home is its own page (client/src/pages/OpsDashboard.jsx, server/modules/ops.js `/api/ops/overview`). Targets it compares against are in ops.js TARGETS and shown on screen; its suggestions are rules over its own figures.
 - Role home screens other than CEO, CFO and COO come from server/home/rich.js and are drawn by client/src/components/Blocks.jsx (kpis with icon, gauge, line, donut, table, now, measures, steps). Where a proposal needs a system Basil does not have (PACS, culture feed, bank feed, batch numbers), the screen says so instead of showing a control.
+- Housekeeping, lab technician, theatre coordinator and guards have screens in server/modules/frontline.js (client/src/pages/Frontline.jsx). The supervisor sends a guard from a security alert (guard_tasks); the guard's note closes the alert. In the demo the simulator and lab analyser wait longer than a person would, so people act first.
 - Accounts post themselves from records (`postPending` in accounts.js): never write a journal by hand from a route; add a posting rule there.
 
 ## Conventions

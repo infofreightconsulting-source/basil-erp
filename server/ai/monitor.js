@@ -269,6 +269,22 @@ async function onDoor(ev) {
   }
 }
 
+// Repeated failed sign-ins for one username: the CIO checks with the account holder (account is not locked automatically).
+async function onLoginFailed(ev) {
+  const username = ev.payload?.username;
+  if (!username) return;
+  const n = await one(`SELECT count(*)::int AS n FROM events WHERE type='auth.login_failed' AND payload->>'username'=$1 AND created_at > now() - interval '15 minutes'`, [username]);
+  if (n.n < 3) return;
+  await createAlert({
+    rule: 'sec.login_repeat', severity: 'high', category: 'security', sourceEventId: ev.id,
+    title: `Repeated failed sign-ins for “${username}”`,
+    explanation: `${n.n} wrong passwords for the username “${username}” in the last 15 minutes.`,
+    why: 'Several wrong passwords in a short time can mean someone is guessing a password to get into patient records.',
+    action: 'IT to check with the account holder and reset the password or disable the account if it was not them.',
+    routeRole: 'cio', escalateRole: 'admin', escalateAfterMin: 30, dedupeKey: `sec.login:${username}`,
+  });
+}
+
 // ---------- Periodic operational checks ----------
 export async function operationalScan() {
   const overdueBeds = await many(
@@ -311,8 +327,8 @@ export async function operationalScan() {
       title: `${c.room} running ${c.mins} minutes late`,
       explanation: `The ${c.procedure.toLowerCase()} in ${c.room} was due to start ${c.mins} minutes ago and has not started.`,
       why: 'Every later operation in this theatre will now start late: patients wait fasting, and surgeons and staff run into overtime.',
-      action: 'OT manager to move the next cases to a free theatre or reschedule them.',
-      routeRole: 'coo', dedupeKey: `ops.ot:${c.id}`,
+      action: 'Theatre coordinator to start the case or move the next cases to a free theatre.',
+      routeRole: 'ot', escalateRole: 'coo', escalateAfterMin: 20, dedupeKey: `ops.ot:${c.id}`,
     });
   }
 }
@@ -365,6 +381,7 @@ export function startMonitor() {
     if (ev.type === 'ip.discharge_planned') return onDischargePlanned(ev);
     if (ev.type === 'bill.finalised') return onBillFinalised(ev);
     if (ev.type.startsWith('door.')) return onDoor(ev);
+    if (ev.type === 'auth.login_failed') return onLoginFailed(ev);
   });
   const ops = setInterval(() => operationalScan().catch((e) => console.error('[ai] ops scan', e.message)), 60000);
   const esc = setInterval(() => escalationScan().catch((e) => console.error('[ai] escalation', e.message)), 20000);

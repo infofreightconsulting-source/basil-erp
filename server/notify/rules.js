@@ -258,6 +258,18 @@ export function makeRules({ one, many, users }) {
       }
       return out;
     },
+    async 'security.dispatched'(ev) {
+      const t = await one(`SELECT id, title, place, guard_staff_id, sent_by FROM guard_tasks WHERE id=$1`, [ev.entity_id]);
+      if (!t) return [];
+      const to = t.guard_staff_id ? byStaff(t.guard_staff_id) : byRole('guard');
+      return to.map((u) => ({ userId: u.id, category: 'security', priority: 'high', title: `Go to: ${t.title}`, body: `${t.place ? `${t.place}. ` : ''}Sent by ${t.sent_by}. Tap "On my way" when you leave.`,
+        link: '/guard', linkModule: 'guard', entity: 'guard_task', entityId: t.id, dedupeKey: `guard:${t.id}`, at: ev.created_at }));
+    },
+    async 'security.resolved'(ev) {
+      const t = await one(`SELECT id, title, outcome FROM guard_tasks WHERE id=$1`, [ev.entity_id]);
+      if (!t) return [];
+      return byRole('security').map((u) => ({ userId: u.id, category: 'security', priority: 'medium', title: `Resolved: ${t.title}`, body: t.outcome || '', link: '/guard', linkModule: 'guard', entity: 'guard_task', entityId: t.id, dedupeKey: `guard-done:${t.id}`, at: ev.created_at }));
+    },
     async 'kpi.occupancy_high'(ev) {
       const { pct, occupied, total } = ev.payload;
       return ['ceo', 'coo', 'md'].flatMap(byRole).map((u) => ({

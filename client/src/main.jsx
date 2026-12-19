@@ -31,6 +31,7 @@ import People from './pages/People.jsx';
 import Accounts from './pages/Accounts.jsx';
 import Doctors, { DoctorDetail } from './pages/Doctors.jsx';
 import Finance from './pages/Finance.jsx';
+import { Housekeeping, Lab, Theatre, GuardDesk } from './pages/Frontline.jsx';
 import Pay from './pages/Pay.jsx';
 
 function Guard({ module, children }) {
@@ -81,6 +82,10 @@ function App() {
         <Route path="/doctors/:id" element={<Guard module="doctors"><DoctorDetail /></Guard>} />
         <Route path="/finance" element={<Guard module="finance"><Finance /></Guard>} />
         <Route path="/pay" element={<Guard module="pay"><Pay /></Guard>} />
+        <Route path="/housekeeping" element={<Guard module="housekeeping"><Housekeeping /></Guard>} />
+        <Route path="/lab" element={<Guard module="lab"><Lab /></Guard>} />
+        <Route path="/theatre" element={<Guard module="theatre"><Theatre /></Guard>} />
+        <Route path="/guard" element={<Guard module="guard"><GuardDesk /></Guard>} />
         <Route path="/access" element={<Guard module="access"><Access /></Guard>} />
         <Route path="/audit" element={<Guard module="audit"><Audit /></Guard>} />
         <Route path="/notifications" element={<Notifications />} />
